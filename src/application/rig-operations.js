@@ -30,7 +30,7 @@ export function createRigOperations({ images, buildFiles, createId, inspectMotio
     programDraft(current) {
       assertProductionGate(current, "structure");
       const next = createHumanoidDraft({ id: current.id, name: current.name, width: current.width, height: current.height, sourceImage: current.sourceImage });
-      next.prompts = current.prompts; next.structureDetail = current.structureDetail; next.appearanceReference = current.appearanceReference; next.appearance = current.appearance;
+      next.prompts = current.prompts; next.structureDetail = current.structureDetail; next.appearanceReference = current.appearanceReference; next.appearance = current.appearance; next.sourceCleanup = current.sourceCleanup;
       if (current.production) { next.production = current.production; next.motions = plannedMotionSlots(current); }
       next.parts = next.parts.map((item) => ({ ...item, x: Math.round(item.x), y: Math.round(item.y), width: Math.round(item.width), height: Math.round(item.height) }));
       return validateRigDocument(next);
@@ -93,7 +93,7 @@ export function createRigOperations({ images, buildFiles, createId, inspectMotio
       if (job.kind === "structure") {
         if (!job.result?.rig) throw new Error("这项记录还没有可应用的结构结果。");
         const document = validateRigDocument({ ...job.result.rig, id: current.id, name: current.name, sourceImage: current.sourceImage, prompts: current.prompts,
-          structureDetail: current.structureDetail, appearanceReference: current.appearanceReference, appearance: current.appearance, origin: "ai-analysis",
+          structureDetail: current.structureDetail, appearanceReference: current.appearanceReference, appearance: current.appearance, sourceCleanup: current.sourceCleanup, origin: "ai-analysis",
           ...(current.production ? { production: current.production } : {}) });
         if (current.production) document.motions = plannedMotionSlots(current);
         if (!document.motions.length) document.motions = basicMotionSlots();

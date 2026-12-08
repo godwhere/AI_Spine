@@ -15,13 +15,18 @@ import json
 from pathlib import Path, PurePosixPath
 import time
 from datetime import datetime, timedelta, timezone
+import os
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BUILTIN_ROOT = PROJECT_ROOT / "public" / "templates"
 API_ROOT = "https://gametoolsapi.toolivaai.com/api/ai-studio/spine"
-CATALOG_URL = f"{API_ROOT}/templates?page=1&limit=50&type=all"
+PAGE_SIZE = 50
+ASSET_HOST = "gametoolcdn.toolivaai.com"
+TEMPLATE_PREFIX = "/templates/"
 REQUEST_HEADERS = {"User-Agent": "AI-Spine-local-reference-sync/1.0"}
 
 
@@ -45,12 +50,38 @@ def fetch_data(url: str) -> dict:
     return envelope["data"]
 
 
+def fetch_catalog() -> list[dict]:
+    def page(number):
+        return fetch_data(f"{API_ROOT}/templates?page={number}&limit={PAGE_SIZE}&type=all")
+
+    first = page(1)
+    total = int(first["total"])
+    limit = int(first["limit"])
+    if total <= 0 or limit <= 0:
+        raise ValueError("Public catalog is empty")
+    items = list(first["items"])
+    for number in range(2, (total + limit - 1) // limit + 1):
+        current = page(number)
+        if int(current["page"]) != number or int(current["total"]) != total or int(current["limit"]) != limit:
+            raise ValueError("Public catalog changed during pagination. Try again.")
+        items.extend(current["items"])
+    if len(items) != total or len({str(item["id"]) for item in items}) != total:
+        raise ValueError("Public catalog returned missing or duplicate templates. Try again.")
+    return items
+
+
 def safe_relative_path(value: str) -> Path:
     value = value.replace("\\", "/")
     path = PurePosixPath(value)
     if path.is_absolute() or not path.parts or any(part in ("..", ".") for part in path.parts):
         raise ValueError(f"Unsafe asset path: {value!r}")
     return Path(*path.parts)
+
+
+def asset_path(value: str) -> Path:
+    if not value.startswith(TEMPLATE_PREFIX):
+        raise ValueError(f"Invalid local asset path: {value!r}")
+    return safe_relative_path(value.removeprefix(TEMPLATE_PREFIX))
 
 
 def valid_hash(data: bytes, expected: str | None) -> bool:
@@ -62,6 +93,9 @@ def valid_hash(data: bytes, expected: str | None) -> bool:
 
 
 def write_asset(folder: Path, name: str, url: str, expected_hash: str | None, force: bool) -> str:
+    source = urlparse(url)
+    if source.scheme != "https" or source.hostname != ASSET_HOST:
+        raise ValueError(f"Unexpected asset origin for {name}")
     relative = safe_relative_path(name)
     target = folder / relative
     if not force and target.is_file():
@@ -72,10 +106,19 @@ def write_asset(folder: Path, name: str, url: str, expected_hash: str | None, fo
     if not data or not valid_hash(data, expected_hash):
         raise ValueError(f"Empty asset or checksum mismatch: {name}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = target.with_name(target.name + ".download")
-    staging.write_bytes(data)
-    staging.replace(target)
+    write_atomic(target, data)
     return relative.as_posix()
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        staging = Path(temporary.name)
+        try:
+            temporary.write(data)
+            temporary.close()
+            staging.replace(path)
+        finally:
+            staging.unlink(missing_ok=True)
 
 
 def localize_name(value: str | dict | None, language: str, fallback: str = "") -> str:
@@ -108,9 +151,12 @@ def inspect_atlas(path: Path, folder: Path, texture_files: list[str]) -> tuple[l
 def sync_template(item: dict, output: Path, force: bool) -> tuple[dict, dict]:
     template_id = str(item["id"])
     version_id = str(item["versionId"])
+    if not template_id.isdecimal() or not version_id.isdecimal():
+        raise ValueError("Invalid public template or version ID")
     detail = fetch_data(f"{API_ROOT}/templates/{template_id}?version_id={version_id}")
     manifest = detail.get("manifest", {})
-    folder = output / safe_relative_path(template_id)
+    relative_folder = f"versions/{template_id}/{version_id}"
+    folder = output / relative_folder
     folder.mkdir(parents=True, exist_ok=True)
     by_role: dict[str, list[str]] = {}
     by_url: dict[str, str] = {}
@@ -148,7 +194,7 @@ def sync_template(item: dict, output: Path, force: bool) -> tuple[dict, dict]:
         thumbnail_file = next(iter(by_role.get("role", [])), None)
     if not thumbnail_file:
         raise ValueError(f"Template {template_id} has no thumbnail")
-    local_folder = f"/templates/{template_id}/"
+    local_folder = f"{TEMPLATE_PREFIX}{relative_folder}/"
     record = {
         "id": template_id,
         "name": localize_name(detail.get("name") or item.get("name"), "zh-CN", template_id),
@@ -159,6 +205,7 @@ def sync_template(item: dict, output: Path, force: bool) -> tuple[dict, dict]:
         "spineVersion": skeleton.get("skeleton", {}).get("spine") or manifest.get("spineVersion"),
         "animationCount": len(skeleton["animations"]),
         "partCount": int(manifest.get("attachmentCount", item.get("partCount", 0))),
+        "regionCount": sum(atlas["regionCount"] for atlas in atlas_checks),
         "boneCount": len(skeleton["bones"]),
         "versionId": version_id,
         "folder": local_folder,
@@ -168,6 +215,7 @@ def sync_template(item: dict, output: Path, force: bool) -> tuple[dict, dict]:
         "thumbnail": local_folder + thumbnail_file,
         "roleFile": next(iter(by_role.get("role", [])), None),
     }
+    record = with_catalog_metadata(record, item)
     validate_record(record, output)
     checks = []
     filenames = set(name for names in by_role.values() for name in names) | {thumbnail_file}
@@ -195,7 +243,7 @@ def sync_template(item: dict, output: Path, force: bool) -> tuple[dict, dict]:
 
 
 def validate_record(record: dict, output: Path) -> None:
-    folder = output / record["id"]
+    folder = output / asset_path(record["folder"])
     files = [record["skeletonFile"], *record["atlasFiles"], *record["textureFiles"]]
     if record["roleFile"]:
         files.append(record["roleFile"])
@@ -203,7 +251,7 @@ def validate_record(record: dict, output: Path) -> None:
         target = folder / safe_relative_path(name)
         if not target.is_file() or target.stat().st_size == 0:
             raise ValueError(f"Missing local asset: {record['id']}/{name}")
-    thumbnail = output / safe_relative_path(record["thumbnail"].removeprefix("/templates/"))
+    thumbnail = output / asset_path(record["thumbnail"])
     if not thumbnail.is_file() or thumbnail.stat().st_size == 0:
         raise ValueError(f"Missing local thumbnail: {record['id']}")
     serialized = json.dumps(record)
@@ -211,145 +259,91 @@ def validate_record(record: dict, output: Path) -> None:
         raise ValueError("Remote asset URL leaked into local catalog")
 
 
-def write_documentation(records: list[dict], checks: list[dict], output: Path, path: Path, timestamp: str,
-                        previous_records: list[dict]) -> None:
-    files = [file for file in output.rglob("*") if file.is_file()]
-    total_bytes = sum(file.stat().st_size for file in files)
-    rows = []
-    check_by_id = {check["id"]: check for check in checks}
-    previous_by_id = {record["id"]: record for record in previous_records}
-    new_records = [record for record in records if record["id"] not in previous_by_id]
-    updated_records = [record for record in records if record["id"] in previous_by_id
-                       and record["versionId"] != previous_by_id[record["id"]]["versionId"]]
-    type_counts = Counter(record["type"] for record in records)
-    for record in records:
-        size = sum(file.stat().st_size for file in (output / record["id"]).rglob("*") if file.is_file())
-        region_count = sum(atlas["regionCount"] for atlas in check_by_id[record["id"]]["atlases"])
-        rows.append(f"| {record['id']} | {record['name']} | {record['type']} | {' / '.join(record['categories'])} | "
-                    f"{record['versionId']} | {record['boneCount']} | {record['animationCount']} | "
-                    f"{record['partCount']} | {region_count} | {size:,} |")
-    effect_lines = []
-    for record in records:
-        if record["type"] != "effect":
+def with_catalog_metadata(record: dict, item: dict, checks: dict | None = None) -> dict:
+    record = dict(record)
+    if "categories" in item:
+        record["categories"] = [localize_name(category.get("name"), "zh-CN", category.get("key", ""))
+                                for category in item["categories"]]
+    if isinstance(item.get("creationEnabled"), bool):
+        record["creationEnabled"] = item["creationEnabled"]
+    if checks and "regionCount" not in record:
+        record["regionCount"] = sum(atlas["regionCount"] for atlas in checks["atlases"])
+    return record
+
+
+def read_snapshot(root: Path) -> dict[str, tuple[dict, dict | None]]:
+    catalog = root / "catalog.json"
+    if not catalog.is_file():
+        return {}
+    manifest = root / "download-manifest.json"
+    checks = {item["id"]: item for item in json.loads(manifest.read_text())["templates"]} if manifest.is_file() else {}
+    records = {}
+    for item in json.loads(catalog.read_text()):
+        try:
+            validate_record(item, root)
+        except (OSError, ValueError):
             continue
-        check = check_by_id[record["id"]]
-        effect_lines.append(f"- ID {record['id']}, **{record['name']}**: `type=effect`, "
-                            f"category keys `{', '.join(check['categoryKeys'])}` "
-                            f"(display: {' / '.join(record['categories'])}); "
-                            f"{record['boneCount']} bones, {record['partCount']} attachments, "
-                            f"animation names `{', '.join(check['animations'])}`. "
-                            f"Runtime source: `{record['skeletonFile']}`, "
-                            f"`{', '.join(record['atlasFiles'])}`, `{', '.join(record['textureFiles'])}`.")
-    content = f"""# Reference template assets
+        records[item["id"]] = (item, checks.get(item["id"]))
+    return records
 
-These public reference character and effect templates are retained for local
-interoperability and workbench verification. Downloading them does not grant ownership
-of the source artwork, character IP, animations, or other original-site assets.
-Confirm the applicable rights before redistributing these templates or using them
-in a published product. The independently implemented application does not copy
-the original site's business JavaScript.
 
-- Source workbench: <https://toolivaai.com/ai-studio/spine-workbench>
-- Public catalog API: <{CATALOG_URL}>
-- Asset origin: `gametoolcdn.toolivaai.com`, as returned by the public template API.
-- Download/verification time (Asia/Shanghai): {timestamp}
-- Coverage: **{len(records)} templates**, all public entries returned by the catalog at this time.
-- Types: {', '.join(f'**{count} {kind}**' for kind, count in sorted(type_counts.items()))}.
-- Local asset files plus catalog: **{len(files)} files, {total_bytes:,} bytes ({total_bytes / 1024 / 1024:.2f} MiB)**.
-- Template Spine versions: {', '.join(sorted({str(record['spineVersion']) for record in records}))}.
-
-`public/templates/catalog.json` is an array. Every asset reference is local.
-`folder` and `thumbnail` are root-relative browser URLs; `skeletonFile`,
-`atlasFiles`, `textureFiles`, and `roleFile` are paths relative to `folder`.
-When a template's reference image is also its thumbnail, both fields refer to the
-same downloaded file. API responses, temporary signed URLs, account information,
-and payment/points fields are not retained in the catalog.
-
-The sync script verifies required asset presence, nonempty content, SHA256 hashes
-where supplied, valid Spine JSON, manifest texture-page presence, and actual atlas
-page references. `download-manifest.json` records a computed SHA256 for every local
-asset and identifies the files also verified against an upstream SHA256. Skeleton
-bone and animation counts are computed from the downloaded JSON. Part counts are
-the template manifest's attachment count; attachments can share texture regions.
-This data validation does not by itself establish animation rendering or export
-compatibility; those are verified separately in the application workflow.
-
-Refresh with `python3 scripts/sync-reference-templates.py`. At most four templates
-are downloaded concurrently. Existing assets matching an upstream SHA256 are
-reused; assets without a verifiable SHA256 are refreshed. `--force` downloads all
-assets again. The API metadata is refreshed on every run. Only the
-catalog's explicitly selected fields are written to disk.
-
-## Latest synchronization
-
-- Previous catalog: {len(previous_records)} templates.
-- Newly added: {len(new_records)} — {', '.join(f"{record['id']} {record['name']}" for record in new_records) or 'none'}.
-- Existing template version changes: {len(updated_records)} — {', '.join(record['id'] for record in updated_records) or 'none'}.
-- Stable source IDs are preserved; this synchronization does not import resources
-  into the user's library or modify existing authored projects.
-
-## Effect classification
-
-{chr(10).join(effect_lines) or 'No effect templates are currently returned.'}
-
-These effect entries contain Spine skeleton timelines, atlas regions, and texture
-pages. They are animation templates, not standalone static skill icons. A PNG used
-as the source thumbnail or reference may be the packed texture sheet; that PNG
-alone is not the animated effect. Preview the declared animation using the
-skeleton and atlas. The public catalog currently exposes the types and categories
-listed above; no additional skill-icon library is asserted.
-
-## Template coverage
-
-| ID | Template | Type | Categories | Version ID | Bones | Animations | Attachments | Atlas regions | Asset bytes |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-{chr(10).join(rows)}
-"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+def write_json(path: Path, value) -> None:
+    write_atomic(path, (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode())
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "public" / "templates")
+    data_root = Path(os.environ.get("ISPINE_DATA_ROOT") or Path.home() / "Library/Application Support/AI Spine")
+    parser.add_argument("--output", type=Path, default=data_root / "reference-templates")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=4)
-    parser.add_argument("--force", action="store_true", help="Download existing files again")
+    parser.add_argument("--force", action="store_true", help="Refresh files even when an existing version is available")
     args = parser.parse_args()
-    output = args.output.resolve()
+    output = args.output.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
-    listing = fetch_data(CATALOG_URL)
-    items = listing.get("items", [])
-    if not items or len(items) != int(listing.get("total", len(items))):
-        raise ValueError("Public catalog is empty or exceeds this request's page limit")
-    catalog_file = output / "catalog.json"
-    previous_records = json.loads(catalog_file.read_text()) if catalog_file.is_file() else []
-    results: dict[str, dict] = {}
-    inspections: dict[str, dict] = {}
+    items = fetch_catalog()
+    available = {**read_snapshot(BUILTIN_ROOT), **read_snapshot(output)}
+    results: dict[str, tuple[dict, dict | None]] = {}
+    failures = []
+    print(f"Public catalog: {len(items)} templates", flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as executor:
-        futures = {executor.submit(sync_template, item, output, args.force): str(item["id"]) for item in items}
+        futures = {}
+        for item in items:
+            template_id = str(item["id"])
+            existing = available.get(template_id)
+            if not args.force and existing and str(existing[0]["versionId"]) == str(item["versionId"]):
+                record, checks = existing
+                results[template_id] = (with_catalog_metadata(record, item, checks), checks)
+            else:
+                futures[executor.submit(sync_template, item, output, args.force)] = template_id
         for future in concurrent.futures.as_completed(futures):
             template_id = futures[future]
             try:
                 record, checks = future.result()
             except Exception as error:
-                raise RuntimeError(f"Template {template_id} sync failed: {error}") from error
-            results[template_id] = record
-            inspections[template_id] = checks
+                failures.append(template_id)
+                print(f"Template {template_id} could not be verified: {error}", flush=True)
+                if template_id in available:
+                    results[template_id] = available[template_id]
+                continue
+            results[template_id] = (record, checks)
             print(f"Verified template {template_id}: {record['name']}", flush=True)
-    records = [results[str(item["id"])] for item in items]
-    staging = catalog_file.with_suffix(".json.download")
-    staging.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    staging.replace(catalog_file)
+    ordered = {str(item["id"]): results[str(item["id"])] for item in items if str(item["id"]) in results}
+    for template_id, (record, checks) in available.items():
+        if template_id not in ordered:
+            ordered[template_id] = (with_catalog_metadata(record, {}, checks), checks)
     timestamp = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
-    checks = [inspections[record["id"]] for record in records]
-    (output / "download-manifest.json").write_text(json.dumps({
+    write_json(output / "download-manifest.json", {
         "verifiedAt": timestamp,
-        "templateCount": len(records),
-        "templates": checks,
-    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    write_documentation(records, checks, output, PROJECT_ROOT / "docs" / "reference-assets.md", timestamp,
-                        previous_records)
-    print(f"Complete: {len(records)} templates; all catalog asset references exist locally.")
+        "upstreamTemplateCount": len(items),
+        "templateCount": len(ordered),
+        "failedTemplateIds": failures,
+        "templates": [checks for _, checks in ordered.values() if checks],
+    })
+    write_json(output / "catalog.json", [record for record, _ in ordered.values()])
+    type_counts = Counter(record["type"] for record, _ in ordered.values())
+    print(f"Local catalog: {len(ordered)} templates {dict(type_counts)}; {len(failures)} failed.", flush=True)
+    if failures:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

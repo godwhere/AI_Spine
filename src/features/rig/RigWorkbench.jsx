@@ -38,7 +38,7 @@ import { isMotionStudyPlaybackActive } from "../../../shared/domain/motion-study
 
 const steps = [{ id: "structure", label: "结构与关节", icon: ScanLine }, { id: "parts", label: "拆分与补绘", icon: Layers }, { id: "binding", label: "绑定与权重", icon: Bone }, { id: "motion", label: "动作与关键帧", icon: Play }, { id: "preview", label: "验证与保存", icon: Check }];
 const statusLabels = { queued: "等待处理", analyzing: "正在分析", generating: "正在生成", completed: "已完成", failed: "生成失败", cancelled: "已取消" };
-const kindLabels = { appearance: "Q 版形象", structure: "结构分析", parts: "部件补绘", motion: "动作规划", registration: "原图坐标对应" };
+const kindLabels = { appearance: "形象与参考图", structure: "结构分析", parts: "部件补绘", motion: "动作规划", registration: "原图坐标对应" };
 const defaultPrompts = { appearance: "以当前立绘为身份参考，保留发型、服装、配色与角色特征，重新设计成 2.5–3 头身的 Q 版人形角色。干净赛璐璐上色，清楚的分色与阴影，全身完整，头、躯干、四肢与手持物轮廓便于后续拆分。自然站姿，适合骨骼动画，角色居中，实际透明背景，不绘制棋盘格、地面、投影、边框或文字。", structure: "识别当前 Q 版人形角色的真实骨架、遮挡顺序与独立部件，按关节活动边界拆分。手掌与前臂分开，上臂与前臂、大腿与小腿、脚掌分别绑定有效关节；有活动需要的前后发、衣摆和武器分开。关节与部件应支持待机、攻击、受击、跑步、技能、死亡和胜利等动作。补足被遮挡的肢体连接处，不把不同表情或动作变体叠成同时显示的部件。", parts: "保留角色身份和画风，补全被遮挡的肢体与连接处，输出完整独立透明部件，去除其他部件和背景。" };
 const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
 const jobImages = (job) => job?.result?.images || job?.images || [];
@@ -104,6 +104,7 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [busy, setBusy] = useState("");
   const [jobs, setJobs] = useState([]), [job, setJob] = useState(null), selectedJobId = useRef("");
   const [plannerStatus, setPlannerStatus] = useState(null), [pendingSource, setPendingSource] = useState(null), [confirmReset, setConfirmReset] = useState(null);
+  const [backgroundCandidate, setBackgroundCandidate] = useState(null);
   const [preview, setPreview] = useState(null), [previewDocument, setPreviewDocument] = useState(null), [testReport, setTestReport] = useState(null);
   const [calibration, setCalibration] = useState(null), [calibrationError, setCalibrationError] = useState("");
   const commands = useMemo(() => createRigCommands(session, { createId: editing.createId, onChanged: () => setTestReport(null) }), [session]);
@@ -301,6 +302,14 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
     if (documentRef.current.joints.length || documentRef.current.parts.length) setPendingSource(next);
     else { commit(next); setPreview(null); setJobs([]); setJob(null); }
     if (resized) setNotice("立绘已按比例缩至最长边 2048 像素，关节与部件坐标以当前画布为准。");
+  });
+  const previewCheckerboard = () => perform("检测棋盘背景", async () => {
+    const source = documentRef.current;
+    const previousCleanup = source.appearanceReference?.width === source.width && source.appearanceReference?.height === source.height;
+    if ((source.joints.length || source.parts.length) && !previousCleanup) throw new Error("请在建立结构之前清除背景，以免改变已有绑定。");
+    const result = await images.clearRigCheckerboard(previousCleanup ? source.appearanceReference.image : source.sourceImage,
+      previousCleanup ? source.sourceImage : undefined);
+    if (alive.current && documentRef.current === source) setBackgroundCandidate({ source, ...result });
   });
   const programDraft = () => {
     try {
@@ -611,13 +620,19 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
     {error && <div className="rig-message rig-error" role="alert">{error}<button className="button subtle" onClick={() => setError("")}>关闭</button></div>}
     {sampledPose.error && <div className="rig-message rig-error" role="alert">当前关键帧需要调整：{sampledPose.error}</div>}
     {notice && <div className="rig-message" role="status">{notice}</div>}
+    {backgroundCandidate && <section className="production-card" aria-label="棋盘背景清除预览"><h2>核对原画与透明候选</h2><p>仅移除检测到的棋盘像素，不重绘、不缩放；请检查白色服装、发丝与镂空。原始参考保留，应用后相关画面需重新审阅。</p><div className="production-board-grid"><img className="production-art" src={backgroundCandidate.source.sourceImage} alt="清除前的原画" /><img className="production-art" src={backgroundCandidate.image} alt="清除棋盘后的透明候选" /></div><p>检测到 {backgroundCandidate.removedPixels.toLocaleString()} 个背景像素。</p><div className="button-row"><button className="button" onClick={() => setBackgroundCandidate(null)}>取消背景清除</button><button className="button primary" disabled={locked} onClick={() => {
+      const candidate = backgroundCandidate, current = documentRef.current;
+      if (current !== candidate.source) { setBackgroundCandidate(null); setError("原画已改变，请重新检测背景。"); return; }
+      commit({ ...current, sourceImage: candidate.image, appearanceReference: current.appearanceReference || { image: current.sourceImage, width: current.width, height: current.height, name: current.name }, sourceCleanup: { kind: "local-checkerboard-removal", removedPixels: candidate.removedPixels, palette: candidate.palette } });
+      setBackgroundCandidate(null); setPreview(null); setNotice("已应用本地背景清除。原始参考保留，可撤销；请重新审阅造型和动作参考。");
+    }}>应用透明候选</button></div></section>}
     {pendingSource && <div className="rig-confirm"><strong>用新立绘重新开始？</strong><p>当前结构、部件和动作仍保存在原草稿；新立绘将建立另一份骨架草稿。</p><div className="button-row"><button className="button" onClick={() => setPendingSource(null)}>保留当前草稿</button><button className="button primary" onClick={() => { commit(pendingSource); setStep(pendingSource.production ? "targets" : "structure"); setPendingSource(null); setPreview(null); setJobs([]); setJob(null); setCanvasMode("overlay"); }}>使用新立绘</button></div></div>}
     {confirmReset && <div className="rig-confirm"><strong>{confirmReset.kind === "appearance" ? "应用 Q 版形象并重建骨架？" : confirmReset.kind === "structure" ? "应用新的 AI 结构？" : "替换为程序初稿？"}</strong><p>{confirmReset.kind === "appearance" ? "新的角色比例需要重新分析。确认后会清空当前关节、部件绑定和动作；原始参考与生成来源会保留，可用撤销恢复。" : "这会替换当前关节、部件绑定和动作。当前版本可用撤销恢复，草稿会更新。"}</p><div className="button-row"><button className="button" onClick={() => setConfirmReset(null)}>取消</button><button className="button primary" onClick={() => { if (confirmReset.kind === "appearance") { if (documentRef.current !== confirmReset.source) { setError("草稿已修改，请重新确认应用形象候选。"); setConfirmReset(null); return; } useAppearance(confirmReset.document); } else if (confirmReset.kind === "structure") { const next = confirmReset.document; commit(next); setSelectedParts(next.parts.map((item) => item.id)); setJointId(next.joints[0]?.id || ""); setPartId(next.parts[0]?.id || ""); setStep("structure"); setCanvasMode("overlay"); setPreview(null); setConfirmReset(null); } else programDraft(); }}>{confirmReset.kind === "appearance" ? "应用形象并重建" : "确认替换结构"}</button></div></div>}
 
     {(step === "plan" || step === "targets") && <RigProductionPanel document={document} view={step} disabled={locked} jobs={jobs} job={job} client={client} running={running}
       onCancel={() => void perform("取消任务", async () => { const value = await client.cancel(running.id); if (alive.current) mergeJob(value, true); })}
       onEnable={() => commit({ ...documentRef.current, production: createProductionPlan(documentRef.current) })} onUpdate={updateProduction}
-      onUploadSource={() => sourceInput.current.click()} onGenerateAppearance={() => void startJob("appearance")} onApplyAppearance={applyJob}
+      onUploadSource={() => sourceInput.current.click()} onClearCheckerboard={() => void previewCheckerboard()} onGenerateAppearance={() => void startJob("appearance")} onApplyAppearance={applyJob}
       onUploadBoard={uploadProductionBoard} onGenerateBoard={generateProductionBoard} onApplyBoard={applyProductionBoard} onAdjustBoard={adjustProductionBoard}
       onConfirm={confirmProductionStage} onRevoke={revokeProductionStage} onStep={changeStep} createId={editing.createId} />}
     <div className="rig-workspace">

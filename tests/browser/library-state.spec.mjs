@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 
 const nav = (page, name) => page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name });
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
@@ -6,6 +6,8 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 test("a late successful save receipt cannot put a remotely trashed resource back into the visible library", async ({ page, workbench }, testInfo) => {
   const other = await page.context().newPage(), committed = deferred(), release = deferred();
   await other.goto(workbench.origin);
+  await showResources(other);
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await page.route(/\/api\/workspace\/(?:v2\/)?projects$/, async (route) => {
     if (route.request().postDataJSON()?.operation !== "save") return route.continue();
@@ -22,8 +24,9 @@ test("a late successful save receipt cannot put a remotely trashed resource back
       window.libraryMembershipErrors = [];
       const navigation = document.querySelector('nav[aria-label="工作台导航"]');
       new MutationObserver(() => {
-        const counts = [...navigation.querySelectorAll("button small")].map((element) => element.textContent);
-        if (counts[0] !== "0" || counts[2] !== "1") window.libraryMembershipErrors.push(counts);
+        const counts = Object.fromEntries([...navigation.querySelectorAll("button")]
+          .map((button) => [button.querySelector("span")?.textContent, button.querySelector("small")?.textContent]));
+        if (counts["我的资源"] !== "0" || counts["回收站"] !== "1") window.libraryMembershipErrors.push(counts);
       }).observe(navigation, { subtree: true, childList: true, characterData: true });
     });
     release.resolve();

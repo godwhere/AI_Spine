@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 import { createCanvas } from "@napi-rs/canvas";
 import { validateRigDocument } from "../../shared/rig-schema.mjs";
 
@@ -6,6 +6,7 @@ const nav = (page, name) => page.getByRole("navigation", { name: "工作台导�
 
 test("template creation can cancel, then save and update one independent template through the UI", async ({ page, workbench }) => {
   const before = workbench.store.call("projects", "get", ["architecture-fixture"]);
+  await showResources(page);
   const add = page.getByRole("button", { name: "加入模板", exact: true }); await expect(add).toBeEnabled(); await add.click();
   await page.getByRole("textbox", { name: "模板名称", exact: true }).fill("Cancelled template");
   await page.getByRole("button", { name: "取消", exact: true }).click();
@@ -30,6 +31,7 @@ test("template creation can cancel, then save and update one independent templat
 
 test("visible fake-provider generation applies a mapped candidate, calibrates it and preserves source files across reload", async ({ page, workbench }) => {
   const before = workbench.store.call("projects", "get", ["architecture-fixture"]);
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await page.getByRole("button", { name: "AI 创作", exact: true }).click();
   await page.getByRole("tab", { name: "模板部件", exact: true }).click();
@@ -58,7 +60,8 @@ test("visible fake-provider generation applies a mapped candidate, calibrates it
   await expect(page.locator(".save-indicator")).toHaveText("已保存到本机");
   expect(workbench.store.call("projects", "get", [before.id]).files).toEqual(before.files);
   expect(await workbench.jobs.image(completed.id, completed.images[0].id)).toEqual(native);
-  await page.reload(); await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
+  await page.reload(); await showResources(page);
+  await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await page.getByRole("button", { name: "调整细节", exact: true }).click();
   await expect(page.getByRole("spinbutton", { name: "水平位置", exact: true })).toHaveValue("3");
 });
@@ -73,6 +76,7 @@ test("rig candidate application rejects stale geometry in the browser while reta
   const baseline = validateRigDocument(document); workbench.store.call("drafts", "save", [baseline]);
   const job = await workbench.jobs.rigJobs.create({ version: 1, kind: "parts", projectId: id, prompt: "Synthetic candidate only", rig: baseline, partIds: ["body"], concurrency: 1 });
   await expect.poll(async () => (await workbench.jobs.rigJobs.get(job.id)).status).toBe("completed");
+  await showResources(page);
   await page.getByRole("button", { name: "新建角色", exact: true }).click(); await page.getByRole("button", { name: /继续 Stale candidate fixture/ }).click();
   await page.getByRole("button", { name: /1\s*结构与关节/ }).click(); await page.getByRole("spinbutton", { name: "关节 X", exact: true }).fill("34");
   await page.getByRole("button", { name: /2\s*拆分与补绘/ }).click(); await page.getByRole("button", { name: "应用 1 个补绘候选", exact: true }).click();

@@ -12,6 +12,12 @@ iSpine 的日常入口是 [本机工作台](http://127.0.0.1:4175)。界面在�
 
 默认开发端口 5173 的工作区在 `work/development-5173/workspace`，任务历史沿用 `work/generation/jobs`；其他开发端口使用各自的工作区与 `work/generation/development-端口/jobs`。预览工作区在 `work/preview-端口/workspace`，任务在 `work/generation/preview-端口/jobs`。这些目录与正式数据分离，测试与隔离预览另用临时目录和假 AI。
 
+## 浏览 Spine 模板
+
+打开或刷新工作台时进入「模板库」，在左侧搜索、筛选和收藏模板。默认显示三列图片，也可切到单列列表。「收藏」在同一浏览器中重新打开时会保留。
+
+选中模板后，右上方显示动画预览，可切换动作、暂停、拖动进度或打开角色和特效草稿。右下方「同模板资源」列出当前模板的已保存资源，点击即可继续编辑。窄屏上选中模板会进入独立预览页，通过「返回列表」切回浏览。
+
 ## 数据与恢复
 
 沿用 `~/Library/Application Support/AI Spine`：
@@ -19,6 +25,7 @@ iSpine 的日常入口是 [本机工作台](http://127.0.0.1:4175)。界面在�
 | 内容 | 位置 |
 | --- | --- |
 | 资源、回收站、删除标记、草稿、自建模板 | `workspace/workspace.sqlite` |
+| 同步的参考模板与版本清单 | `reference-templates/` |
 | 生成输入、候选和任务记录 | `generation/jobs` |
 | 加密连接配置 | `generation/jobs/.connection/connection.json` |
 | 原桌面快照与导入冲突备份 | `migration` |

@@ -1,10 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { WorkspaceMigration } from "../../server/workspace/migration.mjs";
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 
 const id = "architecture-fixture";
 async function open(page) {
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await expect(page.getByRole("textbox", { name: "资源名称", exact: true })).toHaveValue("隔离测试角色");
 }
@@ -44,6 +45,7 @@ test.describe("forward conversion", () => {
       expect(workbench.store.status().id).toBe(identity);
       expect(workbench.store.v2.row("ai-spine-local-workbench", "projects", id).resource_version).toBe(2);
       await page.reload();
+      await showResources(page);
       await expect(page.getByRole("button", { name: "预览 维护期间保留的编辑", exact: true })).toBeVisible();
       expect(workbench.store.v2.check().consistent).toBe(true);
     } finally { db.close(); }

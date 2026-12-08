@@ -1,9 +1,10 @@
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 import { encodeWorkspace } from "../../shared/workspace-codec.mjs";
 
 const nav = (page, name) => page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name });
 test("confirmed trash restoration and permanent deletion preserve custom templates and generation history across restart and a fresh browser", async ({ page, browser, workbench }) => {
   const id = "architecture-fixture";
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await page.getByRole("button", { name: "AI 创作", exact: true }).click(); await page.getByRole("tab", { name: "模板部件", exact: true }).click();
   await page.getByLabel("描述部件的材质与风格", { exact: true }).fill("Independent history fixture");
@@ -41,6 +42,7 @@ test("confirmed trash restoration and permanent deletion preserve custom templat
   try {
     await context.route("**/*", (route) => { const url = new URL(route.request().url()); return url.origin === workbench.origin || ["data:", "blob:"].includes(url.protocol) ? route.continue() : route.abort(); });
     const reader = await context.newPage(); await reader.goto(workbench.origin);
+    await showResources(reader);
     await expect(reader.getByRole("heading", { name: "我的资源", exact: true })).toBeVisible(); await expect(reader.getByRole("button", { name: /^预览 / })).toHaveCount(0);
     await nav(reader, /模板库/).click(); await reader.getByRole("button", { name: "我创建的", exact: true }).click();
     await reader.getByRole("listitem", { name: /^选择模板 Independent lifetime template/ }).click();

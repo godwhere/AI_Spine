@@ -74,6 +74,27 @@ test("the browser launcher starts an independent local service, opens its URL, a
   await Promise.all([backend.close(), backend.close()]); assert.equal(closed, 1);
 });
 
+test("production serves the local reference catalog alongside built-in templates", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "ispine-template-root-"));
+  const clientRoot = join(root, "client"), builtin = join(clientRoot, "templates");
+  const local = join(root, "reference-templates"), revision = join(local, "versions", "184", "210");
+  await mkdir(builtin, { recursive: true });
+  await mkdir(revision, { recursive: true });
+  await writeFile(join(builtin, "catalog.json"), "[]");
+  await writeFile(join(builtin, "original.atlas"), "built-in atlas");
+  await writeFile(join(revision, "new.atlas"), "downloaded atlas");
+  const server = await startWorkbenchServer({ clientRoot, dataRoot: root, mode: "production", port: 0,
+    jobs: { close: async () => {} } });
+  t.after(async () => { await server.close(); await rm(root, { recursive: true, force: true }); });
+  const get = (path) => fetch(server.origin + path);
+  assert.deepEqual(await (await get("/templates/catalog.json")).json(), []);
+  const catalog = [{ id: "184", folder: "/templates/versions/184/210/" }];
+  await writeFile(join(local, "catalog.json"), JSON.stringify(catalog));
+  assert.deepEqual(await (await get("/templates/catalog.json")).json(), catalog);
+  assert.equal(await (await get("/templates/versions/184/210/new.atlas")).text(), "downloaded atlas");
+  assert.equal(await (await get("/templates/original.atlas")).text(), "built-in atlas");
+});
+
 test("development uses production only through an explicit local proxy target", async () => {
   const calls = []; let constructed = false;
   const plugin = generationPlugin({ backendOrigin: "http://127.0.0.1:4175", createServices() { constructed = true; } });

@@ -1,10 +1,11 @@
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 
 test("an intentionally emptied browser library remains empty across reload without seeding examples", async ({ page, workbench }) => {
   const examples = []; page.on("request", (request) => { if (request.url().includes("/examples/")) examples.push(request.url()); });
   workbench.store.call("projects", "trash", ["architecture-fixture"]);
   workbench.store.call("projects", "remove", [["architecture-fixture"]]);
   await page.reload();
+  await showResources(page);
   await expect(page.getByRole("heading", { name: "我的资源", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^预览 / })).toHaveCount(0);
   expect(workbench.store.call("projects", "list").projects).toEqual([]);
@@ -13,6 +14,7 @@ test("an intentionally emptied browser library remains empty across reload witho
 });
 
 test("a shared service failure keeps local edits visible and never creates an isolated browser project database", async ({ page, workbench }) => {
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   const databases = await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name).sort());
   await page.route(/\/api\/workspace\/(?:v2\/)?projects$/, async (route) => {

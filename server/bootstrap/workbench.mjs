@@ -30,6 +30,8 @@ export function createWorkbenchServices({ mode = "production", dataRoot, jobsRoo
 }
 
 export async function startWorkbenchServer({ clientRoot, port = WORKBENCH_PORT, ...options } = {}) {
+  const templateRoot = (options.mode || "production") === "production"
+    ? join(options.dataRoot || workbenchDataRoot(), "reference-templates") : undefined;
   let services, failure, accept, closed;
   const ready = new Promise((resolve) => { accept = resolve; });
   const close = () => closed ||= services ? services.close() : Promise.resolve(options.jobs?.close());
@@ -37,7 +39,7 @@ export async function startWorkbenchServer({ clientRoot, port = WORKBENCH_PORT, 
   try {
     // Acquire the loopback port before opening a workspace or restoring jobs.
     // A second launch must not interrupt the live owner's generation history.
-    server = await startHttpServer({ clientRoot, port, closeServices: close, route: async (req, res, next) => {
+    server = await startHttpServer({ clientRoot, templateRoot, port, closeServices: close, route: async (req, res, next) => {
       await ready;
       if (failure || !services) { res.writeHead(503); res.end("Local service unavailable"); return; }
       return services.route(req, res, next);

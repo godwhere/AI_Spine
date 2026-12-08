@@ -4,7 +4,7 @@ import { EditorView } from "../features/editor/EditorView.jsx";
 import { createEditorWorkspace } from "../application/editor-workspace.js";
 import { createNavigation } from "../application/navigation.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Grid2X2, Upload, Plus, BookOpen, History, X, Download, Check, LoaderCircle, FolderOpen, CheckCircle2, ChevronRight, Bone, FileArchive, Layers, Sparkles, Trash2, ChevronDown } from "lucide-react";
+import { Bookmark, Grid2X2, Upload, Plus, BookOpen, History, X, Download, Check, LoaderCircle, FolderOpen, CheckCircle2, ChevronRight, Bone, FileArchive, Layers, Sparkles, Trash2, ChevronDown } from "lucide-react";
 
 import { PartEditor } from "../features/editor/PartEditor.jsx";
 import { GenerationPanel } from "../features/generation/GenerationPanel.jsx";
@@ -12,6 +12,7 @@ import { AIConnectionPanel } from "../features/connections/AIConnectionPanel.jsx
 
 import { ResourceLibrary } from "../features/library/ResourceLibrary.jsx";
 import { TemplateLibrary } from "../features/library/TemplateLibrary.jsx";
+import { useTemplateFavorites } from "../features/library/use-template-favorites.js";
 import { RigWorkbench } from "../features/rig/RigWorkbench.jsx";
 
 import { attachSaveExitGuards } from "../application/exit-guards.js";
@@ -20,6 +21,7 @@ import { hasRigAuthoring } from "../../shared/domain/rig-summary.mjs";
 import { hasAuthoredProduction } from "../../shared/domain/production.mjs";
 
 const EMPTY = Object.freeze(Object.create(null));
+const DEFAULT_TEMPLATE_FILTERS = { type: "全部", category: "全部", search: "" };
 function makeClock() {
   return {
     position: 0,
@@ -52,12 +54,30 @@ export function AppShell({ services }) {
   const library = services.library;
   const [libraryState, setLibraryState] = useState(() => library.getSnapshot());
   const { catalog, projects, trash } = libraryState;
-  const [selectedTemplate, setSelectedTemplate] = useState(null), [libraryBundle, setBundle] = useState(null);
-  const [page, setPage] = useState("home"),
-    [tab, setTab] = useState("characters"),
-    [type, setType] = useState("全部"),
-    [category, setCategory] = useState("全部"),
-    [search, setSearch] = useState("");
+  const [page, setPage] = useState("home"), [tab, setTab] = useState("templates");
+  const [selectedTemplateId, setSelectedTemplateId] = useState(null);
+  const [templatePreview, setTemplatePreview] = useState(null), [templateAttempt, setTemplateAttempt] = useState(0);
+  const [templateFilters, setTemplateFilters] = useState(DEFAULT_TEMPLATE_FILTERS);
+  const [favoriteFilters, setFavoriteFilters] = useState(DEFAULT_TEMPLATE_FILTERS);
+  const { favorites, toggleFavorite } = useTemplateFavorites();
+  const favoriteTemplates = useMemo(() => catalog.filter((item) => favorites.has(String(item.id))), [catalog, favorites]);
+  const favoritesOnly = tab === "favorites";
+  const showTemplates = tab === "templates" || favoritesOnly;
+  const availableTemplates = favoritesOnly ? favoriteTemplates : catalog;
+  const filters = favoritesOnly ? favoriteFilters : templateFilters;
+  const updateFilters = (patch) => (favoritesOnly ? setFavoriteFilters : setTemplateFilters)((current) => ({ ...current, ...patch }));
+  const visibleTemplates = useMemo(() => {
+    const { type, category, search } = filters;
+    const query = search.trim().toLowerCase();
+    return availableTemplates.filter((item) =>
+      (type === "全部" || item.type === (type === "角色" ? "role" : "effect")) &&
+      (category === "全部" || (category === "我创建的" ? item.source === "custom" : item.categories.includes(category))) &&
+      item.name.toLowerCase().includes(query));
+  }, [availableTemplates, filters]);
+  const selectedTemplate = visibleTemplates.find((item) => item.id === selectedTemplateId) || visibleTemplates[0];
+  const activeTemplate = page === "home" && showTemplates ? selectedTemplate : null;
+  const currentPreview = templatePreview?.template === activeTemplate && templatePreview?.attempt === templateAttempt ? templatePreview : null;
+  const libraryBundle = currentPreview?.bundle;
   const editorWriter = useRef(null), editorPreviewPort = useRef(null), workspaceRef = useRef(null);
   if (!workspaceRef.current) workspaceRef.current = createEditorWorkspace({ getWriter: () => editorWriter.current,
     createId: services.createId, captureThumbnail: (fallback) => editorPreviewPort.current?.captureThumbnail() || fallback });
@@ -74,7 +94,6 @@ export function AppShell({ services }) {
   if (!navigationRef.current) navigationRef.current = createNavigation({ onPending: setNavigating });
   const navigation = navigationRef.current;
   const [rigBlocking, setRigBlocking] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [selectedPart, setSelectedPart] = useState(""),
     [partSearch, setPartSearch] = useState(""),
     [showParts, setShowParts] = useState(false),
@@ -161,8 +180,7 @@ export function AppShell({ services }) {
   }, [refreshAI]);
   const clock = useRef(makeClock()),
     importInput = useRef(),
-    replacementInput = useRef(),
-    templateSequence = useRef(0);
+    replacementInput = useRef();
   const notify = useCallback((text) => {
     setToast(text);
     setLogs((values) =>
@@ -230,35 +248,26 @@ export function AppShell({ services }) {
   }, [library]);
   useEffect(() => { if (libraryState.error) setError(libraryState.error.message); }, [libraryState.error]);
   useEffect(() => {
-    if (!libraryState.ready) return;
-    setSelectedTemplate((current) => current || libraryState.catalog[0] || null);
-    if (!libraryState.catalog.length) setLoading(false);
-  }, [libraryState.ready]);
-  useEffect(() => {
-    if (!selectedTemplate || page !== "home" || tab !== "templates") return;
-    const sequence = ++templateSequence.current;
-    setLoading(true);
-    setError("");
-    resources.loadTemplate(selectedTemplate)
+    if (!activeTemplate) { setTemplatePreview(null); return; }
+    let active = true;
+    resources.loadTemplate(activeTemplate)
       .then((value) => {
-        if (sequence !== templateSequence.current) return;
-        setBundle(value);
+        if (!active) return;
         setAnimation(defaultAnimation(value.animations));
         setSkin(value.skins[0] || "");
-        setCompiled(EMPTY);
         clock.current.seek(0);
+        setTemplatePreview({ template: activeTemplate, attempt: templateAttempt, bundle: value });
       })
       .catch((e) => {
-        if (sequence === templateSequence.current) { setError(e.message); setBundle(null); }
-      })
-      .finally(() => {
-        if (sequence === templateSequence.current) setLoading(false);
+        if (active) setTemplatePreview({ template: activeTemplate, attempt: templateAttempt, error: e.message });
       });
-  }, [selectedTemplate, page, tab]);
+    return () => { active = false; };
+  }, [activeTemplate, templateAttempt, resources]);
   useEffect(() => {
+    if (page !== "editor") return;
     const timer = setInterval(() => setTime(clock.current.read()), 100);
     return () => clearInterval(timer);
-  }, []);
+  }, [page]);
   const queueEditorSave = useCallback((explicit = false) => {
     const session = editorWorkspace.queue(explicit);
     if (!session) setSaveState("临时草稿 · 修改后自动保存");
@@ -323,8 +332,6 @@ export function AppShell({ services }) {
     setTime(0);
   };
   const resetEditorView = (value) => {
-    templateSequence.current++;
-    setLoading(false);
     if (hasRigAuthoring(value.files)) setPreviewMode("resource");
     setCompiled(EMPTY);
     setSelectedPart(value.parts[0]?.id || "");
@@ -335,23 +342,23 @@ export function AppShell({ services }) {
     setPartSearch("");
     setPage("editor");
     clock.current.seek(0);
+    setTime(0);
   };
   const openEditor = (value, metadata = {}) => {
     editorWorkspace.open(value, metadata);
     resetEditorView(value);
   };
   const createResource = () => {
-    if (bundle && !loading) {
-      openEditor(bundle, {
+    if (libraryBundle && activeTemplate && activeTemplate.creationEnabled !== false) {
+      openEditor(libraryBundle, {
         isDraft: true,
-        templateId: selectedTemplate?.id,
-        thumbnail: selectedTemplate?.thumbnail,
+        templateId: activeTemplate.id,
+        thumbnail: activeTemplate.thumbnail,
       });
       notify("已打开临时草稿。修改内容后会自动保存，也可主动保存。");
     }
   };
   const showRigWorkbench = (document = null, { resourceId = null, resourceUpdatedAt = null, draftId = null, draftUpdatedAt, notice = "", manualAdjustment = false, selectedPartId = null } = {}) => {
-    templateSequence.current++;
     editorWorkspace.close();
     const session = { document, resourceId, resourceUpdatedAt, key: crypto.randomUUID(), saveResourceId: resourceId || crypto.randomUUID(), forkResourceId: crypto.randomUUID(), notice, manualAdjustment, selectedPartId };
     rigSessionRef.current = session; rigDraftStorageKey.current = draftId;
@@ -420,7 +427,6 @@ export function AppShell({ services }) {
   };
   const importFiles = async (files) => {
     if (!files?.length) return;
-    setLoading(true);
     setImporting(true);
     setError("");
     try {
@@ -441,7 +447,6 @@ export function AppShell({ services }) {
     } catch (e) {
       setError(`导入失败：${e.message}`);
     } finally {
-      setLoading(false);
       setImporting(false);
     }
   };
@@ -525,7 +530,7 @@ export function AppShell({ services }) {
     try {
       const saved = await resources.addTemplate(templateDraft);
       library.templateSaved(saved);
-      setSelectedTemplate(saved); setType("全部"); setCategory("我创建的"); setSearch("");
+      setSelectedTemplateId(saved.id); setTemplateFilters({ ...DEFAULT_TEMPLATE_FILTERS, category: "我创建的" });
       editorWorkspace.close(); setPage("home"); setTab("templates"); setModal(null); setTemplateDraft(null);
       notify(`已${templateDraft.updating ? "更新" : "加入"}模板「${saved.name}」，可在「我创建的」中复用。`);
     } catch (e) { setError(`保存模板失败：${e.message}`); }
@@ -537,18 +542,11 @@ export function AppShell({ services }) {
     try {
       await resources.removeTemplate(templateDeleteTarget.id);
       library.templateRemoved(templateDeleteTarget.id);
-      if (selectedTemplate?.id === templateDeleteTarget.id) { setSelectedTemplate(null); setBundle(null); setLoading(false); }
+      if (favorites.has(String(templateDeleteTarget.id))) toggleFavorite(templateDeleteTarget.id);
       setModal(null); setTemplateDeleteTarget(null); notify("模板已删除，原资源和从模板创建的资源仍保留。");
     } catch (e) { setError(e.message); }
     finally { setResourceBusy(false); }
   };
-  const visibleTemplates = catalog.filter(
-    (item) =>
-      (type === "全部" ||
-        item.type === (type === "角色" ? "role" : "effect")) &&
-      (category === "全部" || (category === "我创建的" ? item.source === "custom" : item.categories.includes(category))) &&
-      (!search || item.name.toLowerCase().includes(search.toLowerCase())),
-  );
   const templateComparison = useMemo(() => resources.comparison(bundle), [bundle, resources]);
   const partLabel = (part) => templateComparison.variants?.find((variant) => variant.regionId === part.id)?.name || part.name;
   const part = bundle?.parts.find((p) => p.id === selectedPart),
@@ -572,11 +570,12 @@ export function AppShell({ services }) {
         }
       }}
     >
-      <header className="workbench-header explorer-app-header">
-        <button className="explorer-brand" aria-label="iSpine · 返回我的资源" onClick={() => void navigateLibrary("characters")}><Layers size={29} /><strong>iSpine</strong></button>
+      <header className={`workbench-header explorer-app-header${page === "home" ? " workbench-home-header" : ""}`}>
+        <button className="explorer-brand" aria-label="iSpine · 返回我的资源" onClick={() => void navigateLibrary("characters")}><Layers size={29} /><strong>iSpine</strong>{page === "home" && <span>Spine 工作台</span>}</button>
         <nav className="explorer-navigation" aria-label="工作台导航">
-          <button className={page === "home" && tab === "characters" ? "active" : ""} aria-current={page === "home" && tab === "characters" ? "page" : undefined} onClick={() => void navigateLibrary("characters")}><FolderOpen size={17} /><span>我的资源</span><small>{projects.length}</small></button>
           <button className={page === "home" && tab === "templates" ? "active" : ""} aria-current={page === "home" && tab === "templates" ? "page" : undefined} onClick={() => void navigateLibrary("templates")}><Grid2X2 size={17} /><span>模板库</span><small>{catalog.length}</small></button>
+          <button className={page === "home" && tab === "characters" ? "active" : ""} aria-current={page === "home" && tab === "characters" ? "page" : undefined} onClick={() => void navigateLibrary("characters")}><FolderOpen size={17} /><span>我的资源</span><small>{projects.length}</small></button>
+          <button className={page === "home" && favoritesOnly ? "active" : ""} aria-current={page === "home" && favoritesOnly ? "page" : undefined} onClick={() => void navigateLibrary("favorites")}><Bookmark size={17} /><span>收藏</span><small>{favoriteTemplates.length}</small></button>
           <button className={page === "home" && tab === "trash" ? "active" : ""} aria-current={page === "home" && tab === "trash" ? "page" : undefined} onClick={() => void navigateLibrary("trash")}><Trash2 size={17} /><span>回收站</span><small>{trash.length}</small></button>
         </nav>
         <div className="header-actions">
@@ -638,11 +637,14 @@ export function AppShell({ services }) {
           onClose={() => void navigateLibrary("characters")} connectionStatus={aiStatus} onOpenConnection={openAIConnection} />
       ) : page === "home" ? (
         <main className="home-main">
-          {tab === "templates" ? (
-            <TemplateLibrary countRegions={resources.templateRegionCount} catalog={catalog} visibleTemplates={visibleTemplates} selectedTemplate={selectedTemplate}
-              onSelect={setSelectedTemplate} type={type} category={category} search={search}
-              onType={setType} onCategory={setCategory} onSearch={setSearch}
-              bundle={bundle} loading={loading} clock={clock.current} animation={animation} skin={skin} playing={playing}
+          {showTemplates ? (
+            <TemplateLibrary countRegions={resources.templateRegionCount} catalog={catalog} total={availableTemplates.length}
+              visibleTemplates={visibleTemplates} selectedTemplate={selectedTemplate} onSelect={setSelectedTemplateId}
+              filters={filters} onFiltersChange={updateFilters} onResetFilters={() => updateFilters(DEFAULT_TEMPLATE_FILTERS)}
+              favorites={favorites} favoritesOnly={favoritesOnly} onToggleFavorite={toggleFavorite} onBrowseTemplates={() => void navigateLibrary("templates")}
+              bundle={libraryBundle} ready={libraryState.ready} loading={Boolean(activeTemplate && !currentPreview)}
+              previewError={currentPreview?.error} onRetry={() => setTemplateAttempt((attempt) => attempt + 1)}
+              clock={clock.current} animation={animation} skin={skin} playing={playing}
               onAnimation={changeAnimation} onTogglePlay={togglePlay} onCreate={createResource}
               onDeleteTemplate={(item) => { if (!resourceBusy && item.source === "custom") { setTemplateDeleteTarget(item); setError(""); setModal("delete-template"); } }}
               onImport={() => { setError(""); setModal("import"); }} projects={projects} onOpen={openProject} />
@@ -739,7 +741,7 @@ export function AppShell({ services }) {
               </div>
             )}
             {modal === "rig-start" && <div className="simple-modal-body">
-              <p className="muted">从立绘创建 Q 版人形角色的新骨架，或继续本机保存的草稿。</p>
+              <p className="muted">从立绘创建人形角色的新骨架，身体比例沿用制作计划；也可继续本机保存的草稿。</p>
               <button className="button primary full" disabled={resourceBusy} onClick={() => showRigWorkbench()}><Plus size={17} />从立绘新建</button>
               <div className="rig-saved-drafts">{rigStartDrafts.map((draft) => <button className="button" key={draft.id} disabled={resourceBusy} onClick={() => void resumeRigDraft(draft.id)}><Bone size={17} /><span>继续 {draft.name}<small>{draft.jointCount} 个关节 · {draft.completeParts} / {draft.partCount} 部件 · {draft.motionCount} 个动作</small></span><ChevronRight size={16} /></button>)}</div>
             </div>}

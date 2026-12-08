@@ -34,7 +34,7 @@ function Candidate({ job, client, onApply, disabled }) {
     {url && <button className="button" disabled={disabled} onClick={() => onApply(job)}>选择此候选</button>}</div>;
 }
 
-export function RigProductionPanel({ document, view, disabled, jobs, job, client, running, onCancel, onEnable, onUpdate, onUploadSource, onGenerateAppearance, onApplyAppearance,
+export function RigProductionPanel({ document, view, disabled, jobs, job, client, running, onCancel, onEnable, onUpdate, onUploadSource, onClearCheckerboard, onGenerateAppearance, onApplyAppearance,
   onUploadBoard, onGenerateBoard, onApplyBoard, onAdjustBoard, onConfirm, onRevoke, onStep, createId }) {
   const p = document.production;
   if (!p) return <section className="production-panel"><h2>按计划制作角色</h2><p>先确定脚本、固定约束和视觉目标，再拆件、绑定与制作动画。启用后保留现有图片、骨架、动作和历史；确认记录从当前内容开始。</p><button className="button primary" disabled={disabled} onClick={onEnable}>为当前草稿启用制作计划</button></section>;
@@ -53,7 +53,7 @@ export function RigProductionPanel({ document, view, disabled, jobs, job, client
   };
   return <section className="production-panel" aria-label={view === "plan" ? "制作计划与约束" : "角色造型与分镜"}>
     <div className="production-intro"><div><h2>{view === "plan" ? "先确定制作计划" : "确认造型与动作画面"}</h2><p>{view === "plan" ? "把角色、动作、固定规则和交付要求写清楚。计划确认后才能开始生成。" : "逐张确认实际画面。姿势图用于指导后续连续骨骼动画，不直接作为整图动画交付。"}</p></div>
-      <button className="button" disabled={disabled} onClick={onUploadSource}>{document.sourceImage ? "更换身份参考 / 设定图" : "导入身份参考"}</button></div>
+      <div className="button-row"><button className="button" disabled={disabled} onClick={onUploadSource}>{document.sourceImage ? "更换身份参考 / 设定图" : "导入身份参考"}</button>{document.sourceImage && ((!document.joints.length && !document.parts.length) || (document.appearanceReference?.width === document.width && document.appearanceReference?.height === document.height)) && <button className="button" disabled={disabled} onClick={onClearCheckerboard}>预览清除棋盘背景</button>}</div></div>
     {running && <div className="production-running" role="status">当前任务正在进行，已有图片和候选保留。<button className="button danger" onClick={onCancel}>取消当前生成</button></div>}
     {view === "plan" ? <div className="production-columns"><div>
       <section className="production-card"><h3>角色与固定约束</h3><fieldset disabled={disabled}>{productionBriefFields.map(([key, label, hint]) => <label className="rig-field" key={key}>{label}<textarea aria-label={`制作计划：${label}`} rows={3} maxLength={1200} value={p.brief[key] || ""} placeholder={hint} onChange={(e) => patch({ brief: { ...p.brief, [key]: e.target.value } })} /></label>)}</fieldset></section>
@@ -67,7 +67,7 @@ export function RigProductionPanel({ document, view, disabled, jobs, job, client
     </div><aside className="production-card production-summary"><h3>确认计划后进入下一步</h3><ol><li>计划与固定约束</li><li>完整设定图与动作分镜</li><li>结构、拆件与完整补绘</li><li>绑定、主动作与细节</li><li>视觉检查、下载与实际回导</li></ol>
       <ProductionReview document={document} stage="brief" disabled={disabled} onConfirm={onConfirm} onRevoke={onRevoke} /><button className="button" disabled={!productionReviewCurrent(document, "brief")} onClick={() => onStep("targets")}>进入造型与分镜</button>
       <p className="rig-hint">确认绑定当前内容。后续修改会显示需要重新审阅的阶段；旧图片和历史不会被清空。</p></aside></div>
-      : <div className="production-visuals"><section className="production-card production-setup"><div><h3>完整设定图</h3>{document.sourceImage ? <img className="production-art" src={document.sourceImage} alt="待确认的完整设定图" /> : <p>先导入身份参考，再生成完整 Q 版形象。</p>}</div>
+      : <div className="production-visuals"><section className="production-card production-setup"><div><h3>完整设定图</h3>{document.sourceImage ? <img className="production-art" src={document.sourceImage} alt="待确认的完整设定图" /> : <p>先导入身份参考，再按计划制作完整角色设定图。</p>}</div>
         <div><p>检查脸型、头身比、朝向、服装和武器。确认这张图后，再制作动作关键画面。</p><button className="button" disabled={disabled || productionStageIssues(document, "appearance").length > 0} onClick={onGenerateAppearance}>按计划生成设定候选</button>
           {job?.kind === "appearance" && !job.referenceTarget && <Candidate job={job} client={client} disabled={disabled} onApply={onApplyAppearance} />}
           <ProductionReview document={document} stage="appearance" disabled={disabled} onConfirm={onConfirm} onRevoke={onRevoke} /></div></section>

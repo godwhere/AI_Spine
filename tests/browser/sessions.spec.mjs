@@ -1,5 +1,5 @@
 import { createCanvas } from "@napi-rs/canvas";
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 
 const nav = (page, name) => page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name });
 
@@ -13,6 +13,7 @@ test("rig panels share one session through real part and joint drags, undo, moda
   workbench.store.call("drafts", "save", [document]);
   const current = () => workbench.store.call("drafts", "get", [id]).document;
   const original = current();
+  await showResources(page);
   await page.getByRole("button", { name: "新建角色", exact: true }).click();
   await page.getByRole("button", { name: /继续 Gesture fixture/ }).click();
   await page.getByRole("button", { name: "手动调整", exact: true }).click();
@@ -52,13 +53,15 @@ test("rig panels share one session through real part and joint drags, undo, moda
   await expect(page.getByRole("heading", { name: "我的资源", exact: true })).toBeVisible();
   expect(current().joints[0].x).toBe(34); expect(current().parts[0].x).toBe(19); expect(current().parts[0].image).toBe(image);
   expect(current().motions).toEqual(original.motions); expect(workbench.store.call("projects", "list").projects).toHaveLength(1);
-  await page.reload(); await page.getByRole("button", { name: "新建角色", exact: true }).click();
+  await page.reload(); await showResources(page);
+  await page.getByRole("button", { name: "新建角色", exact: true }).click();
   await page.getByRole("button", { name: /继续 Gesture fixture/ }).click();
   await expect(page.getByRole("spinbutton", { name: "关节 X", exact: true })).toHaveValue("34");
 });
 
 test("manual viewer zoom and pan survive animation changes without changing the authored resource", async ({ page, workbench }) => {
   const before = workbench.store.call("projects", "get", ["architecture-fixture"]);
+  await showResources(page);
   await page.getByRole("button", { name: "预览 隔离测试角色", exact: true }).dblclick();
   await page.getByRole("button", { name: "暂停动画", exact: true }).click();
   const viewer = page.locator('.spine-viewer[aria-label="当前资源动画"]');
@@ -90,6 +93,7 @@ test("manual viewer zoom and pan survive animation changes without changing the 
 
 test("narrow template navigation retains fixed three-column pictures and independent resource view selection", async ({ page, workbench }, testInfo) => {
   const before = workbench.store.call("projects", "list"); await page.setViewportSize({ width: 390, height: 844 });
+  await showResources(page);
   await page.getByRole("button", { name: "网格视图", exact: true }).click();
   await nav(page, /模板库/).click();
   await page.getByRole("button", { name: "三列图片视图", exact: true }).click();

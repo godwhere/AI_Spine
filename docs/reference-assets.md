@@ -7,6 +7,29 @@ Confirm the applicable rights before redistributing these templates or using the
 in a published product. The independently implemented application does not copy
 the original site's business JavaScript.
 
+## Local catalog updates
+
+The sync script reads all pages of the public catalog. It reuses existing files
+for unchanged versions and keeps locally available entries that are no longer
+listed upstream. New versions are saved under `reference-templates/` in the
+workbench data directory. The local service reads that catalog alongside the
+bundled asset files. Catalog entries marked preview-only open in the animation
+viewer. The normal build uses only the checked-in template files.
+
+Run `python3 scripts/sync-reference-templates.py` to refresh the local cache.
+`--output` can point to a separate cache for verification. The generated
+`download-manifest.json` records verified versions, file hashes and any entries
+that could not be loaded.
+
+On 2026-12-08 the public catalog listed 177 templates across four pages. The
+local update added 141 and retained two previously bundled templates that had
+left the public catalog. The resulting reference library has 104 character
+templates and 75 effect templates. iSpine parsed all 179 skeletons and atlases
+and decoded their textures and thumbnails. The information below records the
+original bundled snapshot.
+
+## Bundled snapshot
+
 - Source workbench: <https://toolivaai.com/ai-studio/spine-workbench>
 - Public catalog API: <https://gametoolsapi.toolivaai.com/api/ai-studio/spine/templates?page=1&limit=50&type=all>
 - Asset origin: `gametoolcdn.toolivaai.com`, as returned by the public template API.
@@ -32,10 +55,8 @@ the template manifest's attachment count; attachments can share texture regions.
 This data validation does not by itself establish animation rendering or export
 compatibility; those are verified separately in the application workflow.
 
-Refresh with `python3 scripts/sync-reference-templates.py`. At most four templates
-are downloaded concurrently. Existing assets matching an upstream SHA256 are
-reused; assets without a verifiable SHA256 are refreshed. `--force` downloads all
-assets again. The API metadata is refreshed on every run. Only the
+At most four templates are downloaded concurrently. The API metadata is
+refreshed on every run. `--force` downloads available versions again. Only the
 catalog's explicitly selected fields are written to disk.
 
 ## Latest synchronization

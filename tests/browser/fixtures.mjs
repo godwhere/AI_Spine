@@ -26,3 +26,8 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+export async function showResources(page) {
+  const tab = page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name: /^我的资源/ });
+  if (await tab.getAttribute("aria-current") !== "page") await tab.click();
+}

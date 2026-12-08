@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 import { createCanvas } from "@napi-rs/canvas";
 import { readFile } from "node:fs/promises";
 import { buildRigFiles } from "../../src/infrastructure/rig-authoring.js";
@@ -11,6 +11,7 @@ import { pixelEnv } from "../helpers.mjs";
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 const navigation = (page, name) => page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name });
 async function openResource(page, name = "隔离测试角色") {
+  await showResources(page);
   await page.getByRole("button", { name: `预览 ${name}`, exact: true }).dblclick();
   await expect(page.getByRole("textbox", { name: "资源名称", exact: true })).toHaveValue(name);
 }
@@ -63,7 +64,8 @@ test("edits during a write coalesce; navigation waits for the final receipt", as
     expect(workbench.store.call("projects", "get", ["architecture-fixture"]).name).toBe("A");
     second.resolve(); await expect(page.getByRole("heading", { name: "我的资源", exact: true })).toBeVisible();
     expect(workbench.store.call("projects", "get", ["architecture-fixture"]).name).toBe("C");
-    await page.reload(); await expect(page.getByRole("button", { name: "预览 C", exact: true })).toBeVisible();
+    await page.reload(); await showResources(page);
+    await expect(page.getByRole("button", { name: "预览 C", exact: true })).toBeVisible();
   } finally { first.resolve(); second.resolve(); }
 });
 
@@ -144,6 +146,7 @@ test("untouched templates and opening/closing AI stay temporary; explicitly save
 });
 
 test("source-only rig drafts survive navigation/reload and remain outside normal resources", async ({ page, workbench }) => {
+  await showResources(page);
   await page.getByRole("button", { name: "新建角色", exact: true }).click();
   const canvas = createCanvas(64, 64); canvas.getContext("2d").fillRect(12, 8, 40, 48);
   await page.locator('.rig-workbench input[type="file"]').first().setInputFiles({
@@ -156,7 +159,8 @@ test("source-only rig drafts survive navigation/reload and remain outside normal
   expect(drafts).toHaveLength(1); expect(drafts[0].partCount).toBe(0);
   expect(workbench.store.call("projects", "list").projects).toHaveLength(1);
   await workbench.restart();
-  await page.reload(); await page.getByRole("button", { name: "新建角色", exact: true }).click();
+  await page.reload(); await showResources(page);
+  await page.getByRole("button", { name: "新建角色", exact: true }).click();
   await page.getByRole("button", { name: /继续 source-only-fixture/ }).click();
   await expect(page.getByRole("textbox", { name: "骨架资源名称", exact: true })).toHaveValue("source-only-fixture");
   expect(workbench.store.call("drafts", "get", [drafts[0].id]).document.sourceImage).toMatch(/^data:image\/png;base64,/);
@@ -196,7 +200,8 @@ test("refresh while saving prompts before leaving and retains the editor when di
     const warning = await dialog; expect(warning.type()).toBe("beforeunload"); await warning.dismiss(); await reload;
     await expect(page.getByRole("textbox", { name: "资源名称", exact: true })).toHaveValue("刷新前未确认的内容");
     gate.resolve(); await expect(page.locator(".save-indicator")).toHaveText("已保存到本机");
-    await page.reload(); await expect(page.getByRole("button", { name: "预览 刷新前未确认的内容", exact: true })).toBeVisible();
+    await page.reload(); await showResources(page);
+    await expect(page.getByRole("button", { name: "预览 刷新前未确认的内容", exact: true })).toBeVisible();
   } finally { gate.resolve(); }
 });
 

@@ -1,9 +1,10 @@
 import { createCanvas } from "@napi-rs/canvas";
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 
 test.use({ storageFormat: 2 });
 const nav = (page, name) => page.getByRole("navigation", { name: "工作台导航" }).getByRole("button", { name });
 async function open(page, name = "隔离测试角色") {
+  await showResources(page);
   await page.getByRole("button", { name: `预览 ${name}`, exact: true }).dblclick();
   await expect(page.getByRole("textbox", { name: "资源名称", exact: true })).toHaveValue(name);
 }
@@ -92,6 +93,7 @@ test("V2 draft keyframe edits keep source and independent part art out of upload
   workbench.store.call("drafts", "save", [document]);
   const baseline = workbench.store.call("drafts", "get", [id]).document;
   const requests = []; page.on("request", (request) => { if (request.url().includes("/api/workspace/v2/")) requests.push(request); });
+  await showResources(page);
   await page.getByRole("button", { name: "新建角色", exact: true }).click();
   await page.getByRole("button", { name: /继续 V2 motion draft/ }).click();
   await page.getByRole("button", { name: /4\s*动作与关键帧/ }).click();
@@ -105,7 +107,8 @@ test("V2 draft keyframe edits keep source and independent part art out of upload
   expect(saved.document.sourceImage).toBe(image); expect(saved.document.parts).toEqual(baseline.parts); expect(saved.document.joints).toEqual(baseline.joints);
   expect(requests.filter((request) => request.method() === "PUT")).toHaveLength(0);
   expect(requests.filter((request) => request.method() === "POST" && request.postDataJSON()?.operation === "save").every((request) => Buffer.byteLength(request.postData()) < 64 * 1024)).toBe(true);
-  await workbench.restart(); await page.reload(); await page.getByRole("button", { name: "新建角色", exact: true }).click();
+  await workbench.restart(); await page.reload(); await showResources(page);
+  await page.getByRole("button", { name: "新建角色", exact: true }).click();
   await page.getByRole("button", { name: /继续 V2 motion draft/ }).click();
   expect(workbench.store.call("drafts", "get", [id]).document).toEqual(saved.document);
   expect(workbench.store.call("projects", "list").projects).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createCanvas } from "@napi-rs/canvas";
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, showResources } from "./fixtures.mjs";
 import { createHumanoidDraft } from "../../engine/rig/create-draft.js";
 import { buildRigFiles } from "../../engine/rig/build-files.js";
 import { attachRigAuthoring, readRigAuthoring } from "../../engine/archive/rig-project.js";
@@ -38,6 +38,7 @@ async function nativeFixture() {
 for (const native of [false, true]) test(`${native ? "authored weighted rig" : "original template"} downloads and reimports runtime, editable and Unity ZIPs through visible browser controls`, async ({ page, workbench }, testInfo) => {
   let source = workbench.store.call("projects", "get", ["architecture-fixture"]);
   if (native) { source = workbench.store.call("projects", "save", [await nativeFixture()]); await page.reload(); }
+  await showResources(page);
   await startInteractionMeasurement(page);
   await page.getByRole("button", { name: `预览 ${source.name}`, exact: true }).dblclick();
   await page.getByRole("button", { name: "调整细节", exact: true }).click();
