@@ -8,9 +8,9 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
 
 ## 项目展示
 
-以下为本地浏览器运行截图，已裁去浏览器栏；展示模板资源与部件编辑，不代表自动生成角色的最终验收结果。
+打开 iSpine 后进入 Spine 模板库。下图展示三列模板、动作预览和同模板资源。对照编辑器可同步预览原模板与替换后的角色。[截图说明](docs/images/project-showcase/SOURCES.md)
 
-![iSpine 资源库与动画预览](docs/images/project-showcase/isp-library.png)
+![Spine 模板库与动作预览](docs/images/project-showcase/isp-templates.png)
 
 ![iSpine 部件编辑与对照预览](docs/images/project-showcase/isp-editor.png)
 
@@ -38,8 +38,8 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
 
 ### 资源管理
 
-- 打开或刷新 iSpine 时默认进入 Spine 模板库。项目附带 38 个基础模板。本机工作台也会读取同步到本机数据目录的参考模板。
-- 模板列表上方提供常驻的类型与分类筛选，可直接选择「角色 → 人物 / 怪物」或「特效 → 法术」。
+- 打开或刷新 iSpine 时默认进入 Spine 模板库。仓库随附 38 个基础模板。2026-12-08 同步后的本机参考库共有 179 个模板，包括 104 个角色和 75 个特效。[素材来源与同步说明](docs/reference-assets.md)
+- 模板列表上方提供类型与分类筛选，例如「角色 → 人物」或「特效 → 斩击」。标为「仅预览」的模板可播放动作，开放创建的模板可新建草稿。
 - 使用浅色三栏资源浏览界面：左侧资源列表，中间动画预览，右侧详情与操作；支持列表 / 网格、名称搜索、最近修改与名称排序。
 - 模板库左侧默认显示三列模板图片，提供搜索、类型和分类筛选，也可切到单列列表。右上方预览动作、查看 Atlas 纹理区域数并创建角色或特效。右下方可打开同模板资源继续编辑。
 - 点击模板的书签图标后，可从顶部「收藏」快速打开。收藏保存在当前浏览器中。
@@ -117,7 +117,7 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
 
 打开 [本机工作台](http://127.0.0.1:4175)，或双击项目中的 `启动工作台.command`。当前 Mac 登录后自动启动后台，关闭网页不会丢失资源。同机使用无需域名或额外服务器。运行与数据说明见 [本机网页工作台](docs/workbench.md)。
 
-![iSpine 资源库](outputs/desktop/evidence/explorer/native-resources-current.png)
+![iSpine 资源库与独立骨架预览](docs/images/project-showcase/isp-library.png)
 
 ## 创作流程
 
@@ -159,6 +159,7 @@ Unity 资源包用于已安装匹配版本 spine-unity 的 Unity 工程。官方
 | 内容 | 根目录下的位置 |
 | --- | --- |
 | 工程、回收站、删除标记、骨架草稿、自建模板 | `workspace/workspace.sqlite` |
+| 同步的参考模板、贴图与版本清单 | `reference-templates/` |
 | 生成输入、候选与任务记录 | `generation/jobs/` |
 | 加密 AI 连接配置 | `generation/jobs/.connection/connection.json` |
 | 后台日志 | `logs/` |
@@ -250,6 +251,7 @@ flowchart TB
 | `pnpm dev` | 启动开发界面与本机服务 |
 | `pnpm build` | 构建网页与交付目录，生成 `dist/client/`、`dist/server/` 和托管配置 |
 | `pnpm workbench` | 从 `dist/client/` 启动或复用正式工作台，并打开浏览器 |
+| `python3 scripts/sync-reference-templates.py` | 将公开参考模板同步到本机工作台数据目录 |
 | `pnpm preview:isolated --format=2` | 使用临时数据目录与假 AI 服务预览当前代码 |
 | `pnpm test` | 检查领域规则、图片处理、骨架、制作流程、存储和后台 |
 | `pnpm test:architecture` / `pnpm test:isolation` | 检查模块边界与环境隔离 |
@@ -267,6 +269,7 @@ flowchart TB
 - [AI 连接说明](docs/ai-connections.md)
 - [AI 生成流程](docs/generation.md)
 - [模板附件与动作变体](docs/template-variants.md)
+- [参考模板来源与本机同步](docs/reference-assets.md)
 - [工作区存储协议](docs/architecture/workspace-v2-protocol.md)
 - [Unity 导出与 Spine 编辑说明](docs/unity-export.md)
 - [第三方依赖与素材说明](THIRD_PARTY_NOTICES.md)
