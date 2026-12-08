@@ -17,13 +17,18 @@ export function fakeImageConnections({ generate } = {}) {
   const canvas = createCanvas(32, 32), context = canvas.getContext("2d");
   context.fillStyle = "#9866df"; context.fillRect(8, 8, 16, 16);
   const result = canvas.toBuffer("image/png").toString("base64");
+  const design = createCanvas(192, 192), designContext = design.getContext("2d");
+  designContext.fillStyle = "#26345d"; designContext.fillRect(0, 0, design.width, design.height);
+  const designResult = design.toBuffer("image/png").toString("base64");
   return {
     ready: Promise.resolve(),
     status: async () => ({ ...status }),
     info: async () => ({ selected: selection.id, status: { ...status }, secureStorage: false, busy: false,
       providers: [{ ...selection, models: [selection.model], auth: "chatgpt" }] }),
-    snapshot: async (id = selection.id) => { if (id !== selection.id) throw new Error("Only the isolated fixture provider is available."); return { ...selection }; },
-    generate: generate || (async (_selection, { signal }) => { signal?.throwIfAborted(); return { result, model: selection.model }; }),
+    snapshot: async (requested) => { if (requested?.id && requested.id !== selection.id) throw new Error("Only the isolated fixture provider is available."); return { ...selection }; },
+    generate: generate || (async (_selection, { signal, background }) => {
+      signal?.throwIfAborted(); return { result: background === "opaque" ? designResult : result, model: selection.model };
+    }),
     configure: unexpected, login: unexpected, forget: unexpected, close() {},
   };
 }

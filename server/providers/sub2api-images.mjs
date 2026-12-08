@@ -105,7 +105,7 @@ export function sub2apiImagesProvider(fetcher = fetch) {
         throw new Error("Sub2API 模型目录未包含所选模型，请检查模型名和密钥所属分组。");
       return { connected: true, message: `Sub2API 网关与模型 ${settings.model} 已验证；实际图片能力在生成时检查。` };
     },
-    async generate(settings, { prompt, references = [], signal } = {}) {
+    async generate(settings, { prompt, references = [], signal, background = "transparent" } = {}) {
       const { baseUrl, protocol } = sub2apiSettings(settings);
       if (!settings.key) throw new Error("Sub2API 网关密钥尚未配置。");
       signal?.throwIfAborted();
@@ -120,7 +120,7 @@ export function sub2apiImagesProvider(fetcher = fetch) {
         body = JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } });
         headers["Content-Type"] = "application/json";
       } else {
-        const options = { model: settings.model, prompt, n: "1", size: "auto", quality: "medium", background: "transparent", output_format: "png", response_format: "b64_json" };
+        const options = { model: settings.model, prompt, n: "1", size: "auto", quality: "medium", background, output_format: "png", response_format: "b64_json" };
         if (references.length) {
           body = new FormData();
           for (const [name, value] of Object.entries(options)) body.set(name, value);

@@ -9,6 +9,11 @@ export function generationMiddleware(jobs) {
       res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
       res.end(JSON.stringify(value));
     };
+    const sendImage = (bytes) => {
+      if (!bytes) return send(404, { error: "图片不存在。" });
+      res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      return res.end(bytes);
+    };
     // Loopback and same-origin only: a website cannot submit jobs using this account.
     const host = req.headers.host || "";
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) ||
@@ -37,7 +42,7 @@ export function generationMiddleware(jobs) {
         let size=0; const chunks=[];
         for await (const chunk of req) {
           size+=chunk.length;
-          if (size>JSON_LIMIT) return send(413,{error:"参考图片过大，请减少部件数量。"});
+          if (size>JSON_LIMIT) return send(413,{error:"参考图片过大，请缩小图片或减少参考素材。"});
           chunks.push(chunk);
         }
         return send(202,await jobs.create(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
@@ -49,13 +54,10 @@ export function generationMiddleware(jobs) {
         const options = size ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
         return send(202,await jobs.retry(retry[1],options));
       }
+      const reference = url.pathname.match(/^\/api\/generation\/jobs\/([\w-]{36})\/references\/(layout|style)$/);
+      if (reference && req.method === "GET") return sendImage(await jobs.designReference(reference[1], reference[2]));
       const match = url.pathname.match(/^\/api\/generation\/jobs\/([\w-]{36})(?:\/images\/(image-\d+))?$/);
-      if (match && req.method === "GET" && match[2]) {
-        const bytes=await jobs.image(match[1],match[2]);
-        if (!bytes) return send(404,{error:"图片不存在。"});
-        res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
-        return res.end(bytes);
-      }
+      if (match && req.method === "GET" && match[2]) return sendImage(await jobs.image(match[1], match[2]));
       if (match && !match[2] && ["GET","DELETE"].includes(req.method)) {
         const job=await (req.method==="DELETE"?jobs.cancel(match[1]):jobs.get(match[1]));
         return send(job?200:404,job||{error:"生成记录不存在。"});

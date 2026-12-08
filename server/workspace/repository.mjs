@@ -13,6 +13,7 @@ import { ACTIVE_FORMAT_KEY, activeWorkspaceFormat, installLegacyGuards, legacyRe
 import { workspaceV2Command, legacyWorkspaceCommand } from "./v2-commands.mjs";
 import { maintenanceToken, assertMaintenanceWritable } from "./maintenance.mjs";
 import { createV2ProjectIndex } from "./v2-index.mjs";
+import { callDesignProjects, initializeDesignProjects } from "./design-projects.mjs";
 
 const PROJECTS = PROJECT_NAMESPACE, DRAFTS = "ispine-rig-drafts", TEMPLATES = "ai-spine-custom-templates";
 const idOf = (id) => {
@@ -35,6 +36,7 @@ export class WorkspaceRepository {
       if (![1, 2].includes(this.activeFormat)) throw refreshRequired();
       if (this.activeFormat === 2) this.configureV2(); else this.projectIndex = new ProjectIndex(this.db);
       this.projectIndex.ensure();
+      initializeDesignProjects(this.db);
     }
     catch (error) { this.db.close(); throw error; }
   }
@@ -131,6 +133,7 @@ export class WorkspaceRepository {
   checkProjectIndex() { return this.transaction(() => this.projectIndex.check(), { readOnly: true }); }
   rebuildProjectIndex() { return this.transaction(() => this.projectIndex.rebuild(), { trackRevision: false }); }
   getProjectThumbnail(id, hash) { return this.transaction(() => this.projectIndex.thumbnail(idOf(id), hash), { readOnly: true }); }
+  designs(operation, args) { return callDesignProjects(this.db, operation, args); }
   projects(operation, [value, options = {}]) {
     if (operation === "summary" || operation === "list") return this.projectIndex.summaries();
     if (operation === "get") { const record = this.get(PROJECTS, "projects", value); return record && !record.deletedAt ? record : null; }

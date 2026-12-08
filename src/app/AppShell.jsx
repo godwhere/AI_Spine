@@ -3,8 +3,8 @@ import { CreationWorkflow } from "../features/generation/CreationWorkflow.jsx";
 import { EditorView } from "../features/editor/EditorView.jsx";
 import { createEditorWorkspace } from "../application/editor-workspace.js";
 import { createNavigation } from "../application/navigation.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Grid2X2, Upload, Plus, BookOpen, History, X, Download, Check, LoaderCircle, FolderOpen, CheckCircle2, ChevronRight, Bone, FileArchive, Layers, Sparkles, Trash2, ChevronDown } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bookmark, Grid2X2, Upload, Plus, BookOpen, History, X, Download, Check, LoaderCircle, FolderOpen, CheckCircle2, ChevronRight, Bone, FileArchive, Layers, LayoutTemplate, Sparkles, Shapes, Trash2, ChevronDown } from "lucide-react";
 
 import { PartEditor } from "../features/editor/PartEditor.jsx";
 import { GenerationPanel } from "../features/generation/GenerationPanel.jsx";
@@ -19,9 +19,15 @@ import { attachSaveExitGuards } from "../application/exit-guards.js";
 
 import { hasRigAuthoring } from "../../shared/domain/rig-summary.mjs";
 import { hasAuthoredProduction } from "../../shared/domain/production.mjs";
+import { WORKBENCH_PATHS, workbenchPage } from "../../shared/workbench-paths.mjs";
 
 const EMPTY = Object.freeze(Object.create(null));
 const DEFAULT_TEMPLATE_FILTERS = { type: "全部", category: "全部", search: "" };
+const DesignStudio = lazy(() => import("../features/design/DesignStudio.jsx"));
+const STUDIO_MODULES = [
+  { id: "ispine", label: "iSpine", Icon: Layers, description: "浏览 Spine 模板，制作、校准与预览角色动画。" },
+  { id: "idesign", label: "iDesign", Icon: LayoutTemplate, description: "编辑游戏 UI 原型，用布局和风格参考生成效果图。" },
+];
 function makeClock() {
   return {
     position: 0,
@@ -50,11 +56,13 @@ const defaultAnimation = (names) =>
   names[0] ||
   "";
 export function AppShell({ services }) {
+  const module = workbenchPage(location.pathname) || "ispine", isSpine = module === "ispine";
   const { resources } = services;
   const library = services.library;
   const [libraryState, setLibraryState] = useState(() => library.getSnapshot());
   const { catalog, projects, trash } = libraryState;
   const [page, setPage] = useState("home"), [tab, setTab] = useState("templates");
+  const designExitRef = useRef(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState(null);
   const [templatePreview, setTemplatePreview] = useState(null), [templateAttempt, setTemplateAttempt] = useState(0);
   const [templateFilters, setTemplateFilters] = useState(DEFAULT_TEMPLATE_FILTERS);
@@ -75,7 +83,7 @@ export function AppShell({ services }) {
       item.name.toLowerCase().includes(query));
   }, [availableTemplates, filters]);
   const selectedTemplate = visibleTemplates.find((item) => item.id === selectedTemplateId) || visibleTemplates[0];
-  const activeTemplate = page === "home" && showTemplates ? selectedTemplate : null;
+  const activeTemplate = isSpine && page === "home" && showTemplates ? selectedTemplate : null;
   const currentPreview = templatePreview?.template === activeTemplate && templatePreview?.attempt === templateAttempt ? templatePreview : null;
   const libraryBundle = currentPreview?.bundle;
   const editorWriter = useRef(null), editorPreviewPort = useRef(null), workspaceRef = useRef(null);
@@ -243,9 +251,13 @@ export function AppShell({ services }) {
     };
   }, [modal, editing, exporting, resourceBusy]);
   useEffect(() => {
+    document.title = module === "studio" ? "AI Studio" : `${STUDIO_MODULES.find(({ id }) => id === module).label} · AI Studio`;
+  }, [module]);
+  useEffect(() => {
+    if (!isSpine) return;
     const detach = library.subscribe(setLibraryState), stop = library.start();
     return () => { detach(); stop(); };
-  }, [library]);
+  }, [isSpine, library]);
   useEffect(() => { if (libraryState.error) setError(libraryState.error.message); }, [libraryState.error]);
   useEffect(() => {
     if (!activeTemplate) { setTemplatePreview(null); return; }
@@ -479,20 +491,27 @@ export function AppShell({ services }) {
   const leaveEditor = async () => {
     await navigateLibrary("characters");
   };
-  const navigateLibrary = async (next) => {
+  const navigateLibrary = (next) => navigateWorkbench(() => { setPage("home"); setTab(next); });
+  const navigateWorkbench = async (showPage) => {
     if (navigation.pending) return;
     if (editing || importing || exporting || resourceBusy || (page === "rig" && rigBlocking)) { notify("请先完成或取消当前操作。"); return; }
     await navigation.run(async () => {
       try {
         if (page === "editor") await persist();
+        if (module === "idesign") await designExitRef.current?.();
         if (page === "rig") {
           await flushRigDraft();
           rigSessionRef.current = null; rigDraftWriter.current.setSession(null);
         }
         editorWorkspace.close();
-        setPage("home"); setTab(next); setModal(null);
+        showPage(); setModal(null); setError("");
       } catch (error) { setError(error.message); /* Keep the editor open if saving fails. */ }
     });
+  };
+  const openStudioPage = (event, target) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void navigateWorkbench(() => location.assign(WORKBENCH_PATHS[target]));
   };
   const updateResource = async (record, restore = false) => {
     if (!record || resourceBusy) return;
@@ -566,17 +585,16 @@ export function AppShell({ services }) {
       onDrop={(e) => {
         if (e.dataTransfer.files.length) {
           e.preventDefault();
-          if (page !== "rig" && !editing && !modal) void importFiles([...e.dataTransfer.files]);
+          if (isSpine && page !== "rig" && !editing && !modal) void importFiles([...e.dataTransfer.files]);
         }
       }}
     >
-      <header className={`workbench-header explorer-app-header${page === "home" ? " workbench-home-header" : ""}`}>
-        <button className="explorer-brand" aria-label="iSpine · 返回我的资源" onClick={() => void navigateLibrary("characters")}><Layers size={29} /><strong>iSpine</strong>{page === "home" && <span>Spine 工作台</span>}</button>
-        <nav className="explorer-navigation" aria-label="工作台导航">
-          <button className={page === "home" && tab === "templates" ? "active" : ""} aria-current={page === "home" && tab === "templates" ? "page" : undefined} onClick={() => void navigateLibrary("templates")}><Grid2X2 size={17} /><span>模板库</span><small>{catalog.length}</small></button>
-          <button className={page === "home" && tab === "characters" ? "active" : ""} aria-current={page === "home" && tab === "characters" ? "page" : undefined} onClick={() => void navigateLibrary("characters")}><FolderOpen size={17} /><span>我的资源</span><small>{projects.length}</small></button>
-          <button className={page === "home" && favoritesOnly ? "active" : ""} aria-current={page === "home" && favoritesOnly ? "page" : undefined} onClick={() => void navigateLibrary("favorites")}><Bookmark size={17} /><span>收藏</span><small>{favoriteTemplates.length}</small></button>
-          <button className={page === "home" && tab === "trash" ? "active" : ""} aria-current={page === "home" && tab === "trash" ? "page" : undefined} onClick={() => void navigateLibrary("trash")}><Trash2 size={17} /><span>回收站</span><small>{trash.length}</small></button>
+      <header className="workbench-header explorer-app-header">
+        <a className="explorer-brand" aria-label="AI Studio 首页" aria-current={module === "studio" ? "page" : undefined}
+          href={WORKBENCH_PATHS.studio} onClick={(event) => openStudioPage(event, "studio")}><Shapes size={26} /><strong>AI Studio</strong></a>
+        <nav className="studio-modules" aria-label="AI Studio 模块">
+          {STUDIO_MODULES.map(({ id, label, Icon }) => <a key={id} href={WORKBENCH_PATHS[id]}
+            aria-current={module === id ? "page" : undefined} onClick={(event) => openStudioPage(event, id)}><Icon size={16} />{label}</a>)}
         </nav>
         <div className="header-actions">
           <button
@@ -595,6 +613,12 @@ export function AppShell({ services }) {
           </button>
         </div>
       </header>
+      {isSpine && <nav className="explorer-navigation" aria-label="工作台导航">
+        <button className={page === "home" && tab === "templates" ? "active" : ""} aria-current={page === "home" && tab === "templates" ? "page" : undefined} onClick={() => void navigateLibrary("templates")}><Grid2X2 size={17} /><span>模板库</span><small>{catalog.length}</small></button>
+        <button className={page === "home" && tab === "characters" ? "active" : ""} aria-current={page === "home" && tab === "characters" ? "page" : undefined} onClick={() => void navigateLibrary("characters")}><FolderOpen size={17} /><span>我的资源</span><small>{projects.length}</small></button>
+        <button className={page === "home" && favoritesOnly ? "active" : ""} aria-current={page === "home" && favoritesOnly ? "page" : undefined} onClick={() => void navigateLibrary("favorites")}><Bookmark size={17} /><span>收藏</span><small>{favoriteTemplates.length}</small></button>
+        <button className={page === "home" && tab === "trash" ? "active" : ""} aria-current={page === "home" && tab === "trash" ? "page" : undefined} onClick={() => void navigateLibrary("trash")}><Trash2 size={17} /><span>回收站</span><small>{trash.length}</small></button>
+      </nav>}
       <input
         ref={importInput}
         type="file"
@@ -628,7 +652,14 @@ export function AppShell({ services }) {
           </button>
         </div>
       )}
-      {page === "rig" ? (
+      {module === "studio" ? <main className="studio-home">
+        <h1>AI Studio</h1>
+        <div className="studio-home-modules">{STUDIO_MODULES.map(({ id, label, Icon, description }) => <a key={id} href={WORKBENCH_PATHS[id]}
+          onClick={(event) => openStudioPage(event, id)}><span className="studio-home-icon"><Icon size={25} /></span>
+          <div><h2>{label}</h2><p>{description}</p></div><ChevronRight size={19} /></a>)}</div>
+      </main> : module === "idesign" ? <Suspense fallback={<p className="empty-state" role="status">正在打开 iDesign…</p>}>
+        <DesignStudio design={services.design} exitRef={designExitRef} connectionStatus={aiStatus} openConnection={openAIConnection} />
+      </Suspense> : page === "rig" ? (
         <RigWorkbench CalibrationEditor={PartEditor} calibration={services.calibration} editing={services.rigEditing} client={services.rigJobs} generationClient={services.connection} key={rigSession?.key} initialDocument={rigSession?.document || null}
           initialManualAdjustment={Boolean(rigSession?.manualAdjustment)} initialPartId={rigSession?.selectedPartId}
           saveHint={rigSession?.notice || ""}

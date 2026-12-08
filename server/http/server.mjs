@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
+import { workbenchPage } from "../../shared/workbench-paths.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png",
@@ -19,7 +20,7 @@ export async function startHttpServer({ clientRoot, templateRoot, port, route = 
       try {
         if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405); res.end(); return; }
         const pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
-        let file = resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
+        let file = resolve(root, `.${workbenchPage(pathname) ? "/index.html" : pathname}`);
         if (!file.startsWith(root + sep)) { res.writeHead(403); res.end(); return; }
         let info;
         if (localTemplates && (pathname === "/templates/catalog.json" || /^\/templates\/versions\/\d+\/\d+\//.test(pathname))) {

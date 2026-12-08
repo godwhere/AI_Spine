@@ -6,9 +6,12 @@ import { AIConnections } from "../ai/connections.mjs";
 import { RigJobs } from "./rig-service.mjs";
 import { JobManifests } from "./manifests.mjs";
 import { JobQueue } from "./queue.mjs";
-import { TEMPLATE_ACTIVE as ACTIVE, concurrencyValue, validateRequest, publicJob } from "./template-request.mjs";
+import { TEMPLATE_ACTIVE as ACTIVE, concurrencyValue, validateRequest as validateTemplateRequest, publicJob } from "./template-request.mjs";
 import { generateTemplatePart, runTemplateImages } from "./handlers/template-images.mjs";
-export { pngInfo, validateRequest, imagePrompt } from "./template-request.mjs";
+import { validateDesignImageRequest } from "./design-request.mjs";
+import { runDesignImage } from "./handlers/design-image.mjs";
+export { pngInfo, imagePrompt } from "./template-request.mjs";
+export const validateRequest = (input) => input?.kind === "design" ? validateDesignImageRequest(input) : validateTemplateRequest(input);
 
 export class GenerationJobs {
   constructor({ root, rpc = new CodexRpc(), generate = generateNativeImage, connections, protection, fetcher } = {}) {
@@ -19,7 +22,8 @@ export class GenerationJobs {
     this.manifests = new JobManifests(this.root); this.writes = this.manifests.writes; this.creating = new Set();
     this.queue = new JobQueue({ jobs: this.jobs, manifests: this.manifests, active: ACTIVE, ready: () => this.loading,
       closedMessage: "生成服务已关闭。", start: (job) => { job.status = "connecting"; },
-      run: (job) => runTemplateImages(this, job), complete: (job) => { job.status = "completed"; },
+      run: (job) => job.request.kind === "design" ? runDesignImage(this, job) : runTemplateImages(this, job),
+      complete: (job) => { job.status = "completed"; },
       fail: (job, error, closed) => { if (job.status !== "cancelled") { job.status = "failed";
         job.error = closed ? "本地服务已重启，本次生成已中断。请重新生成。" : error.name === "AbortError" ? "生图超时或已中断，请重试。" : String(error.message || error).slice(0,1200); } },
       cleanup: (job) => { delete job.controller; delete job.currentParts; delete job.currentPart; },
@@ -37,7 +41,8 @@ export class GenerationJobs {
   async restore() {
     const recovered = await this.manifests.load({ recover: async (job) => {
       if (ACTIVE.has(job.status)) { job.status = "failed";
-        job.error = "本地服务已重启，上次生成已中断。已完成的候选仍可使用，请手动重新生成剩余部件。"; }
+        job.error = job.request.kind === "design" ? "本地服务已重启，本次设计生成已中断。请手动重试。" :
+          "本地服务已重启，上次生成已中断。已完成的候选仍可使用，请手动重新生成剩余部件。"; }
     } });
     for (const job of recovered) this.jobs.set(job.id, job);
   }
@@ -96,6 +101,12 @@ export class GenerationJobs {
     const job = this.jobs.get(id), image = job?.images.find((i) => i.id === imageId);
     if (!image) return null;
     return readFile(join(this.root, id, image.file));
+  }
+  async designReference(id, role) {
+    await this.loading;
+    const request = this.jobs.get(id)?.request;
+    const reference = request?.kind === "design" && request.references.find((item) => item.role === role);
+    return reference ? readFile(join(this.root, id, reference.file)) : null;
   }
   generatePart(job, part, index) { return generateTemplatePart(this, job, part, index); }
   drain() { return this.queue.drain(); }

@@ -24,10 +24,10 @@ export function openAIImagesProvider(fetcher = fetch) {
       if (result.id !== model) throw new Error("API 未返回所选模型，请检查连接。");
       return { connected: true, message: `已验证 API Key 和模型 ${model}；生图权限在首次生成时检查。` };
     },
-    async generate({ key, model }, { prompt, references, signal }) {
+    async generate({ key, model }, { prompt, references, signal, background = "transparent" }) {
       if (!key) throw new Error("OpenAI API Key 尚未配置，请先连接 AI。");
       signal?.throwIfAborted();
-      const options = { model, prompt, n: "1", size: "auto", quality: "medium", background: "transparent", output_format: "png" };
+      const options = { model, prompt, n: "1", size: "auto", quality: "medium", background, output_format: "png" };
       let body, path;
       if (references.length) {
         body = new FormData();

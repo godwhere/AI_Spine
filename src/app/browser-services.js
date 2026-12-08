@@ -27,6 +27,9 @@ import { createCandidateApplication } from "../application/apply-candidate.js";
 import { createEditorPersistence } from "../application/editor-persistence.js";
 import { createRigResourceActions } from "../application/rig-resource.js";
 import { createRigDraftWriter } from "../application/rig-draft-writer.js";
+import { createDesignWorkflow } from "../application/design-project.js";
+import { createDesignRepository } from "../infrastructure/design-projects.js";
+import * as designMedia from "../infrastructure/design-media.js";
 
 // The browser composition root chooses capabilities once. Connection failure
 // never changes storage mode or substitutes another repository/provider.
@@ -60,8 +63,10 @@ export function createBrowserServices({ storageMode, apiBase, fetcher = fetch,
   } });
   const rigEditing = { createId, images: rigImages, operations: createRigOperations({ images: rigImages, buildFiles: buildRigFiles, createId }), exportProject: exportCompiledRig };
   const previewRuntime = { ...preview, capture: preview.capture || ((bundle, options) => captureTemplatePreview(bundle, options, { createScene: preview.createScene })) };
+  const connection = createLocalGenerationProvider(apiFetch);
+  const design = createDesignWorkflow({ repository: createDesignRepository(apiFetch), media: designMedia, generation: connection, downloads, createId });
   return { calibration: createCalibration({ pixels: browserPixels, readReplacement }), rigEditing, storageMode, apiBase, repositories, archive, pixels, preview: previewRuntime, createId, now, downloads,
-    connection: createLocalGenerationProvider(apiFetch), rigJobs: createRigClient(apiFetch), watchWorkspace,
+    connection, design, rigJobs: createRigClient(apiFetch), watchWorkspace,
     resources, library,
     rigs: createRigResourceActions({ ...repositories, pixels, createId }),
     exportProject,

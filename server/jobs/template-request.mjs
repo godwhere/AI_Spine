@@ -82,8 +82,10 @@ Output a genuinely transparent PNG, without text, watermark, border, checkerboar
 }
 
 export function publicJob(job) {
+  const design = job.request.kind === "design" ? { ...job.request.design, references: job.request.references.map(({ role }) =>
+    ({ role, url: `/api/generation/jobs/${job.id}/references/${role}` })) } : null;
   return {
-    id: job.id, projectId: job.request.projectId, fingerprint: job.request.template.fingerprint,
+    id: job.id, projectId: job.request.projectId, ...(design ? { design } : { fingerprint: job.request.template.fingerprint }),
     kind: job.request.kind, prompt: job.request.prompt, status: job.status,
     provider: job.request.provider || { id: "codex-native", label: "Codex 账号" },
     partIds: job.request.parts.map((part)=>part.id),

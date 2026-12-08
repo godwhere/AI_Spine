@@ -11,6 +11,7 @@
 | [骨架与动作](rig-authoring.md) | 部件、关节、绑定、约束、动作和手动调整 |
 | [AI 连接](ai-connections.md) | Codex、API Key、连接状态与密钥保护 |
 | [AI 生成](generation.md) | 模板部件生成、候选应用、并发、取消与恢复 |
+| [iDesign 工作台](idesign.md) | 游戏界面原型、可编辑导出、参考图生图与历史 |
 | [Sub2API](sub2api.md) | 显式网关配置、图片协议与本机转发工具 |
 | [模板附件与动作变体](template-variants.md) | 独立附件、默认规则与动作切换 |
 | [模板动画经验](template-animation-lessons.md) | 制作中的校准与动作检查经验 |

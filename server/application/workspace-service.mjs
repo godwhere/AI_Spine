@@ -1,4 +1,4 @@
-const reads = { projects: ["summary", "list", "get", "read"], drafts: ["list", "get"], templates: ["list", "get"] };
+const reads = { projects: ["summary", "list", "get", "read"], drafts: ["list", "get"], templates: ["list", "get"], designs: ["list", "get"] };
 
 // The repository is injected by bootstrap. Command classification, compatible
 // protocol dispatch and the public HTTP port have one service owner.
@@ -9,7 +9,8 @@ export class WorkspaceService {
     if (!Array.isArray(args)) throw new Error("本机存储参数无效。");
     if (!Object.hasOwn(reads, collection)) throw new Error("本机数据分类不存在。");
     const readOnly = reads[collection].includes(operation);
-    return this.repository.transaction(() => this.repository.dispatch(collection, operation, args, { readOnly }), { readOnly });
+    return this.repository.transaction(() => this.repository.dispatch(collection, operation, args, { readOnly }),
+      { readOnly, trackRevision: collection !== "designs" });
   }
   callV2(collection, body) { return this.repository.nativeCommand(collection, body, (...args) => this.call(...args)); }
   callLegacy(collection, operation, args) { return this.repository.compatibleCommand(collection, operation, args, (...values) => this.call(...values)); }

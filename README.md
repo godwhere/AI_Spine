@@ -1,18 +1,20 @@
 # iSpine
 
-iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它支持沿用模板制作角色，也支持从 Q 版立绘创建独立人形骨架，提供 AI 分析与补绘、部件校准、绑定、动作制作、真实动画预览和资源导出。
+AI Studio 是在浏览器中使用的本机创作工作区，包含 iSpine 和 iDesign 两个模块。iSpine 提供 Spine 模板制作、独立骨架、部件校准、绑定、动作预览和资源导出。iDesign 提供游戏 UI 原型编辑与效果图生成。
 
 浏览器负责交互、预览与素材处理，本机 Node.js 服务统一管理资源和生成任务，SQLite 保存工程数据。同一台电脑的不同浏览器共用资源库；AI 请求使用用户明确选择的服务。
 
-[公开源码](https://github.com/godwhere/AI_Spine)。这是运行在本机的网页工作台，当前不提供桌面 App。工程、草稿、回收站与自建模板保存在 SQLite；生成任务、输入和候选图片另存于本机文件目录。生成结果需要逐动作视觉审阅；导出 Spine 运行时资源与可编辑备份，不直接生成 `.spine` 工程。
+[公开源码](https://github.com/godwhere/AI_Spine)。这是运行在本机的网页工作台，当前不提供桌面 App。工程、草稿、回收站、自建模板和 iDesign 项目保存在 SQLite；生成任务、输入和候选图片另存于本机文件目录。动画需要逐动作视觉审阅；导出 Spine 运行时资源与可编辑备份，不直接生成 `.spine` 工程。
 
 ## 项目展示
 
-打开 iSpine 后进入 Spine 模板库。下图展示三列模板、动作预览和同模板资源。对照编辑器可同步预览原模板与替换后的角色。[截图说明](docs/images/project-showcase/SOURCES.md)
+打开 iSpine 后进入 Spine 模板库。下图展示模板预览、部件对照编辑和 iDesign 原型工作台。[截图说明](docs/images/project-showcase/SOURCES.md)
 
 ![Spine 模板库与动作预览](docs/images/project-showcase/isp-templates.png)
 
 ![iSpine 部件编辑与对照预览](docs/images/project-showcase/isp-editor.png)
+
+![AI Studio 中的 iDesign 原型画布与图层属性](docs/images/project-showcase/isp-idesign.png)
 
 源码公开不改变第三方运行库和示例素材的许可，使用前请阅读 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
@@ -24,6 +26,7 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
   - [动画预览](#动画预览)
   - [独立骨架与动作](#独立骨架与动作)
   - [AI 创作](#ai-创作)
+  - [AI Studio 与 iDesign](#ai-studio-与-idesign)
   - [导入与导出](#导入与导出)
 - [本机网页工作台](#本机网页工作台)
 - [创作流程](#创作流程)
@@ -102,6 +105,15 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
 - 候选确认后可单件或批量应用，继续使用同一套校准、预览和导出流程。
 - 形象参考、提示词、已应用图片和校准参数随可编辑工程保存。
 
+### AI Studio 与 iDesign
+
+- [AI Studio 首页](http://127.0.0.1:4175/ai-studio)提供 iSpine 和 iDesign 两个并列入口。工作台默认打开 iSpine 的模板库。
+- 选择 iDesign，创建空白设计，或使用移动游戏大厅、角色详情页、横屏战斗 HUD 模板。
+- 在多页画布上添加文字、按钮、面板、图片和分隔线。支持拖动、缩放与坐标编辑、层级调整、撤销和重做。
+- 保存可重新导入的 iDesign JSON，或导出当前页 PNG / JPG。透明页面的 PNG 保留透明度。
+- 在「效果图生成」填写要求，可导入风格图。原型图和风格图通过当前 AI 连接生成 UI 效果图，记录可对照实际提交的参考并下载结果。具体操作见 [iDesign 工作台](docs/idesign.md)。
+- 效果图可关联导入独立 PNG 图层组成的分层页。图层支持独立移动、缩放、显示切换与透明 PNG 导出。
+
 ### 导入与导出
 
 - 导入 ZIP，或同时选择 JSON / SKEL 骨架、Atlas 与全部贴图。
@@ -147,6 +159,7 @@ iSpine 是在浏览器中使用的本地 Spine 角色动画创作工作台。它
 | 运行时导出 | 骨架、Atlas、PNG；独立骨架包含附件切换与特效时间轴 |
 | Unity 导出 | JSON / SKEL.bytes、Atlas.txt、PNG 与导入说明 |
 | 可编辑备份 | 原始资源、替换图、校准参数、形象参考与提示词；独立骨架包含作者文档、制作计划与审阅记录 |
+| iDesign | 可编辑 `.idesign.json`、原型页 PNG / JPG、UI 效果图 PNG |
 
 模板替换的输出范围由原 Atlas 区域与网格决定；独立骨架按当前部件与附件生成图集。运行时资源应使用匹配的 Spine 4.3 运行库；`.spine` 编辑器工程不属于当前导入或直接导出格式。
 
@@ -191,11 +204,11 @@ Codex 的账号认证和续期由 Codex 管理。本机后台使用系统安全�
 
 ```mermaid
 flowchart TB
-    Browser["浏览器界面 · src/<br/>资源库、编辑器、骨架制作、动画预览"]
+    Browser["浏览器界面 · src/<br/>资源库、Spine 编辑、动画预览、iDesign"]
     HTTP["本机 HTTP 服务<br/>server/bootstrap · server/http"]
     Workspace["工作区用例与存储<br/>server/application · server/workspace"]
     Jobs["生成队列与任务处理<br/>server/jobs"]
-    DB[("SQLite<br/>资源、回收站、草稿、自建模板")]
+    DB[("SQLite<br/>资源、回收站、草稿、模板、设计项目")]
     Files[("本地生成记录与图片")]
     Providers["AI 适配器 · server/providers<br/>Codex · OpenAI · Sub2API"]
     AI["选定的 AI 服务"]

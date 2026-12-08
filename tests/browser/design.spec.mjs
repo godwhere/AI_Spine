@@ -1,0 +1,115 @@
+import { readFile } from "node:fs/promises";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { test, expect } from "./fixtures.mjs";
+
+async function download(page, name) {
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name, exact: true }).click()]);
+  return readFile(await file.path());
+}
+
+test("AI Studio creates, edits, exports and reopens an iDesign prototype with a saved generation", async ({ page, workbench }) => {
+  const nav = page.getByRole("navigation", { name: "工作台导航" });
+  const modules = page.getByRole("navigation", { name: "AI Studio 模块" });
+  const design = modules.getByRole("link", { name: "iDesign", exact: true });
+  await expect(modules.getByRole("link", { name: "iSpine", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "AI Studio 首页" }).click();
+  await expect(page).toHaveURL(`${workbench.origin}/ai-studio`);
+  await expect(page.getByRole("heading", { name: "AI Studio", exact: true })).toBeVisible();
+  await expect(modules.getByRole("link")).toHaveText(["iSpine", "iDesign"]);
+  await design.click();
+  await expect(page).toHaveURL(`${workbench.origin}/ai-studio/idesign`);
+  await expect(design).toHaveAttribute("aria-current", "page");
+  await expect(nav).toHaveCount(0);
+  await page.getByRole("button", { name: "使用模板 移动游戏大厅" }).click();
+  const editor = page.getByRole("region", { name: "iDesign 原型工作台" });
+  const title = editor.getByLabel("设计名称", { exact: true });
+  await title.fill("海底大厅 · 测试"); await title.press("Enter");
+  await editor.getByRole("button", { name: "星海航线", exact: true }).click();
+  const x = editor.getByRole("spinbutton", { name: "X 坐标", exact: true });
+  await expect(x).toHaveValue("34");
+  const board = await editor.getByRole("img", { name: "移动游戏大厅 原型" }).boundingBox();
+  const from = { x: board.x + board.width * 90 / 540, y: board.y + board.height * 58 / 960 };
+  await page.mouse.move(from.x, from.y); await page.mouse.down();
+  await page.mouse.move(from.x + board.width * 48 / 540, from.y, { steps: 5 }); await page.mouse.up();
+  await expect.poll(async () => Math.abs(Number(await x.inputValue()) - 82)).toBeLessThanOrEqual(2);
+  const movedX = await x.inputValue();
+  await editor.getByRole("button", { name: "撤销", exact: true }).click(); await expect(x).toHaveValue("34");
+  await editor.getByRole("button", { name: "重做", exact: true }).click(); await expect(x).toHaveValue(movedX);
+  await editor.getByRole("button", { name: "添加页面" }).click();
+  await expect(editor.getByRole("button", { name: "页面 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("checkbox", { name: "透明背景" }).check();
+  const png = await download(page, "导出当前页 PNG"), jpg = await download(page, "导出当前页 JPG");
+  const preview = createCanvas(540, 960), context = preview.getContext("2d");
+  context.drawImage(await loadImage(png), 0, 0);
+  expect([...context.getImageData(0, 0, 1, 1).data]).toEqual([0, 0, 0, 0]);
+  context.drawImage(await loadImage(jpg), 0, 0);
+  expect([...context.getImageData(0, 0, 1, 1).data]).toEqual([255, 255, 255, 255]);
+  await editor.getByRole("button", { name: "移动游戏大厅", exact: true }).click();
+  await editor.getByRole("button", { name: "效果图生成", exact: true }).click();
+  const reference = createCanvas(60, 80), paint = reference.getContext("2d");
+  paint.fillStyle = "#176179"; paint.fillRect(0, 0, 60, 80);
+  await editor.getByLabel("风格参考图", { exact: true }).setInputFiles({ name: "fixture-style.png", mimeType: "image/png", buffer: reference.toBuffer("image/png") });
+  await expect(editor.getByRole("img", { name: "当前风格参考图" })).toBeVisible();
+  await editor.getByRole("textbox", { name: "生成要求" }).fill("海底幻想与珊瑚色按钮");
+  await editor.getByRole("button", { name: "生成 UI 效果图" }).click();
+  await expect(editor.getByRole("img", { name: "生成的 UI 效果图" })).toBeVisible();
+  await expect(editor.getByRole("img", { name: "生成时提交的原型" })).toBeVisible();
+  await expect(editor.getByRole("img", { name: "生成时提交的风格图" })).toBeVisible();
+  const original = workbench.store.call("designs", "list")[0];
+  const [job] = await workbench.jobs.list(original.id);
+  expect(job.design.references.map(({ role }) => role)).toEqual(["layout", "style"]);
+  expect(job.design.width).toBe(540);
+  expect(job.status).toBe("completed");
+  expect((await download(page, "下载效果图")).subarray(1, 4).toString()).toBe("PNG");
+  const json = await download(page, "导出可编辑 JSON");
+  expect(JSON.parse(json).pages[0].nodes[0].x).toBe(Number(movedX));
+
+  await workbench.restart(); await page.reload();
+  await expect(design).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: /海底大厅 · 测试/ }).click();
+  await expect(editor.getByRole("button", { name: "页面 2", exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "效果图生成", exact: true }).click();
+  await expect(editor.getByRole("img", { name: "生成的 UI 效果图" })).toBeVisible();
+  const layerImage = createCanvas(48, 48), layerPixels = layerImage.getContext("2d");
+  layerPixels.fillStyle = "#613bc8"; layerPixels.fillRect(10, 10, 28, 28);
+  const snapshot = JSON.parse(json), { width, height, id: imageId } = job.images[0];
+  const image = { ...snapshot.pages[0].nodes[0], label: "立绘 PNG", type: "image", transparent: true, x: 28, y: 27, width: 48, height: 48, asset: "cutout" };
+  const layered = { ...snapshot,
+    pages: [{ ...snapshot.pages[0], name: "分层稿", width, height, background: null, styleAsset: null, nodes: [image],
+      layerSource: { pageId: job.design.pageId, jobId: job.id, imageId } }],
+    assets: [{ id: "cutout", name: "cutout.png", source: `data:image/png;base64,${layerImage.toBuffer("image/png").toString("base64")}` }],
+  };
+  await editor.getByLabel("导入分层页", { exact: true }).setInputFiles({ name: "layers.idesign.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(layered)) });
+  await expect(editor.getByRole("button", { name: "分层编辑", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("button", { name: "立绘 PNG", exact: true }).click();
+  const size = editor.getByRole("spinbutton", { name: "图层宽度", exact: true });
+  await size.fill("64"); await size.press("Enter");
+  const extracted = await loadImage(await download(page, "导出图层 PNG"));
+  expect([extracted.width, extracted.height]).toEqual([64, 48]);
+  const isolated = createCanvas(64, 48).getContext("2d");
+  isolated.drawImage(extracted, 0, 0);
+  expect(isolated.getImageData(0, 0, 1, 1).data[3]).toBe(0);
+  expect(isolated.getImageData(32, 24, 1, 1).data[3]).toBe(255);
+  await editor.getByRole("button", { name: "隐藏图层 立绘 PNG", exact: true }).click();
+  const withoutLayer = await loadImage(await download(page, "导出当前页 PNG"));
+  const empty = createCanvas(width, height).getContext("2d");
+  empty.drawImage(withoutLayer, 0, 0);
+  expect(empty.getImageData(60, 51, 1, 1).data[3]).toBe(0);
+  await editor.getByRole("button", { name: "我的设计", exact: true }).click();
+  const savedLayer = workbench.store.call("designs", "get", [original.id]).document.pages.find((page) => page.name === "分层稿");
+  expect(savedLayer.layerSource).toEqual(layered.pages[0].layerSource);
+  expect(savedLayer.nodes[0]).toMatchObject({ width: 64, transparent: true, hidden: true });
+  await page.getByLabel("导入 iDesign JSON", { exact: true }).setInputFiles({ name: "fixture.idesign.json", mimeType: "application/json", buffer: json });
+  await expect(editor.getByLabel("设计名称", { exact: true })).toHaveValue("海底大厅 · 测试");
+  const projects = workbench.store.call("designs", "list");
+  expect(projects).toHaveLength(2);
+  const imported = projects.find((item) => item.id !== original.id);
+  expect(await workbench.jobs.list(imported.id)).toEqual([]);
+  expect(workbench.store.call("designs", "get", [imported.id]).document.pages).toEqual(JSON.parse(json).pages);
+  const importedName = editor.getByLabel("设计名称", { exact: true });
+  await importedName.fill("离开工作台前保存"); await importedName.press("Enter");
+  await modules.getByRole("link", { name: "iSpine", exact: true }).click();
+  await expect(page).toHaveURL(`${workbench.origin}/ai-studio/ispine`);
+  await expect(nav.getByRole("button", { name: /^模板库/ })).toHaveAttribute("aria-current", "page");
+  expect(workbench.store.call("designs", "get", [imported.id]).document.name).toBe("离开工作台前保存");
+});
