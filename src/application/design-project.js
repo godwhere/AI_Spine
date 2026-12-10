@@ -1,5 +1,6 @@
 import { DESIGN_FORMAT, fitDesignRect, validateDesignDocument } from "../../shared/domain/design.mjs";
 import { imageDataBytes } from "../../shared/codec/image-data.mjs";
+import { REFERENCE_DESIGN_TEMPLATES } from "./design-templates.js";
 
 export const DESIGN_COMPONENTS = {
   text: { name: "文字", width: 220, height: 48, fill: "#ffffff", ink: "#262740", fontSize: 27, radius: 0 },
@@ -9,7 +10,7 @@ export const DESIGN_COMPONENTS = {
   divider: { name: "分隔线", width: 234, height: 12, fill: "#c5b9df", ink: "#55456d", fontSize: 16, radius: 0 },
 };
 
-export const DESIGN_PRESETS = {
+const BASIC_PAGES = {
   blank: { name: "空白页", width: 540, height: 960, background: "#ffffff", nodes: [] },
   lobby: { name: "移动游戏大厅", width: 540, height: 960, background: "#f8f5ff", nodes: [
     ["text", 34, 28, 280, 60, "星海航线", { fontSize: 39 }],
@@ -47,11 +48,31 @@ export const DESIGN_PRESETS = {
   ] },
 };
 
-export function newDesignPage(preset, createId, name) {
-  const { width, height, background, nodes, name: title } = DESIGN_PRESETS[preset];
-  return { id: createId(), name: name || title, width, height, background, prompt: "", styleAsset: null,
+export const DESIGN_TEMPLATES = {
+  ...REFERENCE_DESIGN_TEMPLATES,
+  lobby: { name: BASIC_PAGES.lobby.name, pages: [BASIC_PAGES.lobby] },
+  character: { name: BASIC_PAGES.character.name, pages: [BASIC_PAGES.character] },
+  battle: { name: BASIC_PAGES.battle.name, pages: [BASIC_PAGES.battle] },
+};
+
+const BLANK_TEMPLATE = { name: "未命名设计", pages: [{ ...BASIC_PAGES.blank, name: "页面 1" }] };
+
+function getDesignTemplate(preset) {
+  if (preset === "blank") return BLANK_TEMPLATE;
+  if (!Object.hasOwn(DESIGN_TEMPLATES, preset)) throw new Error("此原型模板不可用。");
+  return DESIGN_TEMPLATES[preset];
+}
+
+function createPage(definition, createId, name = definition.name) {
+  const { width, height, background, nodes, prompt = "" } = definition;
+  return { id: createId(), name, width, height, background, prompt, styleAsset: null,
     nodes: nodes.map(([type, x, y, w, h, label, overrides]) => ({ ...newDesignNode(type, { width, height }, createId),
       x, y, width: w, height: h, label, ...overrides })) };
+}
+
+export function newDesignPage(preset, createId, name) {
+  const definition = preset === "blank" ? BASIC_PAGES.blank : getDesignTemplate(preset).pages[0];
+  return createPage(definition, createId, name);
 }
 
 export function newDesignNode(type, page, createId, point = { x: page.width / 2, y: page.height / 2 }) {
@@ -61,15 +82,16 @@ export function newDesignNode(type, page, createId, point = { x: page.width / 2,
 }
 
 export function withDesignAssets(project) {
-  const used = new Set(project.pages.flatMap((page) => [page.styleAsset, ...page.nodes.map((node) => node.asset)]));
+  const used = new Set(project.pages.flatMap((page) => [page.styleAsset, page.templateReference, ...page.nodes.map((node) => node.asset)]));
+  project.referenceAssets?.forEach((id) => used.add(id));
   const assets = project.assets.filter((asset) => used.has(asset.id));
   return assets.length === project.assets.length ? project : { ...project, assets };
 }
 
 export function createDesignWorkflow({ repository, media, downloads, generation, createId }) {
   const newId = () => `design-${createId()}`;
-  const add = async (document) => {
-    const options = { expectedVersion: 0, mutationId: createId() };
+  const add = async (document, templateId) => {
+    const options = { expectedVersion: 0, mutationId: createId(), templateId };
     try { return { ...await repository.save(document, options), document }; }
     catch (error) {
       if (error.code) throw error;
@@ -79,9 +101,20 @@ export function createDesignWorkflow({ repository, media, downloads, generation,
   };
   const filename = (name) => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
   return { repository, media, createId,
-    create(preset = "blank") {
-      return add({ format: DESIGN_FORMAT, version: 1, id: newId(), name: preset === "blank" ? "未命名设计" : DESIGN_PRESETS[preset].name,
-        pages: [newDesignPage(preset, createId, preset === "blank" ? "页面 1" : undefined)], assets: [] });
+    async create(preset = "blank") {
+      const template = getDesignTemplate(preset);
+      const references = template.pages.flatMap(({ reference }) => reference ? [reference] : []);
+      const assetsByURL = new Map(await Promise.all(references.map(async (reference) =>
+        [reference.url, await media.readTemplateReference(reference, createId())])));
+      const assets = [...assetsByURL.values()];
+      const referenceAssets = assets.map(({ id }) => id);
+      const pages = template.pages.map((definition) => {
+        const page = createPage(definition, createId);
+        const templateReference = assetsByURL.get(definition.reference?.url)?.id;
+        return templateReference ? { ...page, templateReference, styleAsset: templateReference } : page;
+      });
+      return add({ format: DESIGN_FORMAT, version: 1, id: newId(), name: template.name,
+        pages, assets, ...(referenceAssets.length ? { referenceAssets } : {}) }, preset === "blank" ? undefined : preset);
     },
     async importFile(file) {
       const project = validateDesignDocument(await media.readJSON(file));
@@ -99,7 +132,7 @@ export function createDesignWorkflow({ repository, media, downloads, generation,
         throw new Error("该分层页对应另一张效果图，请选择匹配的生成记录。");
       await media.loadImages(imported.assets);
       const ids = new Map(imported.assets.map(({ id }) => [id, createId()]));
-      return { page: { ...page, id: createId(), prompt: "", styleAsset: null, layerSource,
+      return { page: { ...page, id: createId(), prompt: "", styleAsset: null, templateReference: undefined, layerSource,
         nodes: page.nodes.map((node) => ({ ...node, asset: ids.get(node.asset) })) },
       assets: imported.assets.map((asset) => ({ ...asset, id: ids.get(asset.id) })) };
     },

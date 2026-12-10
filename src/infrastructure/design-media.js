@@ -15,6 +15,12 @@ export async function readDesignImage(file, id) {
   } finally { image.close(); }
 }
 
+export async function readTemplateReference({ url, name }, id, fetcher = fetch) {
+  const response = await fetcher(url);
+  if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) throw new Error(`无法读取模板参考图「${name}」。`);
+  return { id, name, source: imageDataURL(new Uint8Array(await response.arrayBuffer())) };
+}
+
 export async function loadImages(assets) {
   return new Map(await Promise.all(assets.map(async ({ id, source }) => {
     const image = new Image();

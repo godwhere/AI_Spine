@@ -7,6 +7,111 @@ async function download(page, name) {
   return readFile(await file.path());
 }
 
+test("iDesign removes and restores a template and its design independently", async ({ page }) => {
+  await page.getByRole("navigation", { name: "AI Studio 模块" }).getByRole("link", { name: "iDesign", exact: true }).click();
+  const templates = page.getByRole("region", { name: "原型模板" });
+  const designs = page.getByRole("region", { name: "我的设计" });
+  const useTemplate = templates.getByRole("button", { name: "使用模板 移动游戏大厅", exact: true });
+  await useTemplate.click();
+  const editor = page.getByRole("region", { name: "iDesign 原型工作台" });
+  await expect(editor.getByRole("img", { name: "移动游戏大厅 原型" })).toBeVisible();
+  await editor.getByRole("button", { name: "我的设计", exact: true }).click();
+  await templates.getByRole("button", { name: "删除模板 移动游戏大厅", exact: true }).click();
+  await expect(useTemplate).toHaveCount(0);
+  const deleteDesign = designs.getByRole("button", { name: "删除设计 移动游戏大厅", exact: true });
+  await expect(deleteDesign).toBeVisible();
+  await deleteDesign.click();
+  await expect(deleteDesign).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "回收站", exact: true }).click();
+  const trash = page.getByRole("region", { name: "回收站", exact: true });
+  const restoreDesign = trash.getByRole("button", { name: "恢复设计 移动游戏大厅", exact: true });
+  await trash.getByRole("button", { name: "恢复模板 移动游戏大厅", exact: true }).click();
+  await expect(restoreDesign).toBeVisible();
+  await restoreDesign.click();
+  await expect(trash.getByText("回收站为空", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "返回设计库", exact: true }).click();
+  await expect(useTemplate).toBeVisible();
+  await designs.getByRole("button", { name: /^移动游戏大厅/ }).click();
+  await expect(editor.getByRole("button", { name: "星海航线", exact: true })).toBeVisible();
+});
+
+test("the five iDesign templates preserve their editable pages and finished reference images", async ({ page, workbench }) => {
+  await page.getByRole("navigation", { name: "AI Studio 模块" }).getByRole("link", { name: "iDesign", exact: true }).click();
+  const gallery = page.getByRole("region", { name: "原型模板" });
+  const editor = page.getByRole("region", { name: "iDesign 原型工作台" });
+  const templates = [
+    ["RPG UI 原型", ["春日庆典大厅", "关卡选择", "背包原型", "试炼大厅"], "UI原型", [1, 4, 6, 2]],
+    ["游戏概念设计", ["幻想城镇大厅", "概念 UI 组件板", "冒险大厅方案", "冒险大厅组件板", "幻想剧情关卡", "剧情关卡组件板"], "游戏概念设计", [5, 6, 1, 2, 3, 4]],
+    ["Q版游戏 UI", ["Q版装备", "Q版背包", "Q版背包 · 居中标题", "Q版背包 · 横向状态栏"], "Q版游戏UI", [1, 2, 3, 4]],
+    ["游戏主画面", ["海岛经营大厅", "岛屿建设主页", "森林冒险主页"], "游戏主画面", [1, 2, 3]],
+    ["热血武侠大厅", ["热血武侠大厅", "武侠角色与场景", "武侠装饰与组件板"], "热血qq", [2, 1, 3]],
+  ];
+  await expect(gallery.getByRole("button", { name: /^使用模板/ })).toHaveCount(8);
+  await expect(gallery.getByRole("img", { name: /^Tooliva ·/ })).toHaveCount(5);
+  let backup;
+  for (const [name, pages, source, references] of templates) {
+    const card = gallery.getByRole("button", { name: `使用模板 ${name}`, exact: true });
+    const imageName = (number) => `Tooliva · ${source} ${number}`;
+    const cover = card.getByRole("img", { name: imageName(references[0]), exact: true });
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => cover.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await card.click();
+    await expect(editor.getByLabel("设计名称", { exact: true })).toHaveValue(name);
+    await expect(editor.getByRole("img", { name: `${pages[0]} 原型`, exact: true })).toBeVisible();
+    for (const title of pages) await expect(editor.getByRole("button", { name: title, exact: true })).toBeVisible();
+    const saved = workbench.store.call("designs", "list").find((design) => design.name === name);
+    expect(saved.pageCount).toBe(pages.length);
+    const { document } = workbench.store.call("designs", "get", [saved.id]);
+    expect(document.pages.map(({ name }) => name)).toEqual(pages);
+    expect(document.pages.every(({ prompt, nodes }) => prompt.length > 0 && nodes.length > 0)).toBe(true);
+    const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
+    expect(document.referenceAssets.map((id) => assets.get(id)?.name)).toEqual(references.map(imageName));
+    expect(document.pages.map(({ styleAsset }) => styleAsset)).toEqual(document.referenceAssets);
+    expect(document.pages.map(({ templateReference }) => templateReference)).toEqual(document.referenceAssets);
+    const inspectedPage = name === "RPG UI 原型" ? 2 : pages.length - 1;
+    const original = document.pages[inspectedPage];
+    await editor.getByRole("button", { name: original.name, exact: true }).click();
+    await editor.getByRole("button", { name: "效果图生成", exact: true }).click();
+    await expect(editor.getByRole("textbox", { name: "生成要求" })).toHaveValue(original.prompt);
+    const preview = editor.getByRole("img", { name: "模板成品参考图", exact: true });
+    await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    const originalSource = assets.get(original.templateReference).source;
+    expect((await preview.getAttribute("src")) === originalSource).toBe(true);
+    const picker = editor.getByRole("group", { name: "模板风格图", exact: true });
+    await expect(picker.getByRole("button")).toHaveCount(references.length);
+    await expect(picker.getByRole("button", { name: `选用 ${imageName(references[inspectedPage])}`, exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (name === "RPG UI 原型") {
+      await editor.getByRole("button", { name: "移除风格图", exact: true }).click();
+      await expect(preview).toBeVisible();
+      const alternative = picker.getByRole("button", { name: `选用 ${imageName(references.at(-1))}`, exact: true });
+      await alternative.click();
+      await expect(alternative).toHaveAttribute("aria-pressed", "true");
+      expect((await preview.getAttribute("src")) === originalSource).toBe(true);
+      await editor.getByRole("button", { name: "保存项目", exact: true }).click();
+      await expect(editor.getByRole("status").filter({ hasText: "已保存到本机" })).toBeVisible();
+      const after = workbench.store.call("designs", "get", [saved.id]).document;
+      expect(after.referenceAssets).toEqual(document.referenceAssets);
+      expect(after.pages[inspectedPage].styleAsset).toBe(document.referenceAssets.at(-1));
+      expect(after.pages[inspectedPage].templateReference).toBe(original.templateReference);
+      backup = await download(page, "导出可编辑 JSON");
+    }
+    expect(await workbench.jobs.list(saved.id)).toEqual([]);
+    await editor.getByRole("button", { name: "我的设计", exact: true }).click();
+  }
+  expect(workbench.store.call("designs", "list")).toHaveLength(5);
+  const exported = JSON.parse(backup);
+  expect(exported.assets.map(({ id }) => id)).toEqual(exported.referenceAssets);
+  await page.getByLabel("导入 iDesign JSON", { exact: true }).setInputFiles({ name: "template.idesign.json", mimeType: "application/json", buffer: backup });
+  await editor.getByRole("button", { name: "背包原型", exact: true }).click();
+  await editor.getByRole("button", { name: "效果图生成", exact: true }).click();
+  const restored = editor.getByRole("group", { name: "模板风格图", exact: true });
+  await expect(restored.getByRole("button")).toHaveCount(4);
+  await expect(restored.getByRole("button", { name: "选用 Tooliva · UI原型 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(editor.getByText("Tooliva · UI原型 6", { exact: true })).toBeVisible();
+});
+
 test("AI Studio creates, edits, exports and reopens an iDesign prototype with a saved generation", async ({ page, workbench }) => {
   const nav = page.getByRole("navigation", { name: "工作台导航" });
   const modules = page.getByRole("navigation", { name: "AI Studio 模块" });
@@ -66,7 +171,7 @@ test("AI Studio creates, edits, exports and reopens an iDesign prototype with a 
 
   await workbench.restart(); await page.reload();
   await expect(design).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: /海底大厅 · 测试/ }).click();
+  await page.getByRole("button", { name: /^海底大厅 · 测试/ }).click();
   await expect(editor.getByRole("button", { name: "页面 2", exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "效果图生成", exact: true }).click();
   await expect(editor.getByRole("img", { name: "生成的 UI 效果图" })).toBeVisible();

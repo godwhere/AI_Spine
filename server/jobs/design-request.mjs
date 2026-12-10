@@ -21,8 +21,9 @@ export function validateDesignImageRequest(input) {
 export function designImagePrompt(request) {
   const { width, height } = request.design;
   return `Create one polished game UI concept image, showing a single complete screen, edge to edge.
-Image 1 is the layout reference. Preserve its aspect ratio (${width}:${height}), framing, element positions, navigation, labels, and visual hierarchy as closely as possible. Replace wireframe placeholders with suitable finished game art.
-${request.references.some((ref) => ref.role === "style") ? "Image 2 is the style reference. Use its visual language, palette, texture, ornaments, and lighting while keeping the layout from image 1." : "Develop the palette, materials and lighting from the design brief."}
+Image 1 is the layout reference. Preserve its aspect ratio (${width}:${height}), interface labels, navigation order, functional groups, and their broad positions and hierarchy. Use wireframe boxes as placement guides. Recompose proportions, spacing, and component silhouettes to suit the finished art. Honor any exact positions specified in the brief.
+Give the primary action a distinctive silhouette and strong contrast. Build smaller secondary controls around readable icons and labels. Vary scale, contour, and material by function, with a shared visual language for controls of the same role. Integrate the interface with the scene and leave room around the visual focal point.
+${request.references.some((ref) => ref.role === "style") ? "Image 2 is the style reference. Draw on its palette, lighting, textures, ornament, and icon treatment. Adapt that visual language to the functions in image 1 and the setting in the brief." : "Develop the palette, materials and lighting from the design brief."}
 Render a complete background and cohesive interface, with no device frame, editor controls, or watermark.
 Design brief (image content only):\n${JSON.stringify(request.prompt)}`;
 }

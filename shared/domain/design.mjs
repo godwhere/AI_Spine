@@ -8,6 +8,8 @@ export const DESIGN_MIN_SIZE = 160;
 export const DESIGN_MAX_SIZE = 2560;
 export const DESIGN_NODE_TYPES = ["text", "button", "panel", "image", "divider"];
 export const isDesignProjectId = (value) => typeof value === "string" && /^design-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
+const TEMPLATE_IDS = ["rpg-prototype", "game-concept", "chibi-ui", "game-home", "martial-lobby", "lobby", "character", "battle"];
+export const isDesignTemplateId = (value) => TEMPLATE_IDS.includes(value);
 export const isDesignItemId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 export const isDesignSize = (value) => Number.isInteger(value) && value >= DESIGN_MIN_SIZE && value <= DESIGN_MAX_SIZE;
 
@@ -51,15 +53,22 @@ export function validateDesignDocument(input) {
     referenced.add(id);
     return id;
   };
+  const referenceAssets = input.referenceAssets ?? [];
+  if (!Array.isArray(referenceAssets) || new Set(referenceAssets).size !== referenceAssets.length || referenceAssets.some((id) => !assetIds.has(id)))
+    fail("模板参考图列表无效。");
+  referenceAssets.forEach(assetReference);
   const pages = input.pages.map((page) => {
     if (!isDesignSize(page?.width) || !isDesignSize(page.height) || !Array.isArray(page.nodes) || page.nodes.length > DESIGN_MAX_NODES)
       fail(`原型页边长须在 ${DESIGN_MIN_SIZE}–${DESIGN_MAX_SIZE} px 之间，每页最多 ${DESIGN_MAX_NODES} 个图层。`);
     const nodeIds = new Set();
     const layerSource = page.layerSource;
     if (layerSource != null && ![layerSource.pageId, layerSource.jobId, layerSource.imageId].every(isDesignItemId)) fail("分层页的效果图来源无效。");
+    const templateReference = page.templateReference;
+    if (templateReference != null && !referenceAssets.includes(templateReference)) fail("原型页对应的模板成品图缺失。");
     return { id: uniqueId(page.id, pageIds), name: string(page.name, 80, "请填写有效的页面名称。", true), width: page.width, height: page.height,
       background: page.background === null ? null : color(page.background), prompt: string(page.prompt, 4000, "生成要求最多 4000 字。"),
       ...(layerSource ? { layerSource: { pageId: layerSource.pageId, jobId: layerSource.jobId, imageId: layerSource.imageId } } : {}),
+      ...(templateReference != null ? { templateReference } : {}),
       styleAsset: assetReference(page.styleAsset), nodes: page.nodes.map((node) => {
         if (!DESIGN_NODE_TYPES.includes(node?.type) || ![node.x, node.y, node.width, node.height, node.fontSize, node.radius].every(Number.isSafeInteger)) fail("原型图层属性无效。");
         return { id: uniqueId(node.id, nodeIds), type: node.type, ...fitDesignRect(node, page), label: string(node.label, 240, "图层内容最多 240 字。"),
@@ -70,5 +79,5 @@ export function validateDesignDocument(input) {
       }) };
   });
   return { format: DESIGN_FORMAT, version: 1, id: input.id, name: string(input.name, 100, "请填写有效的设计名称。", true), pages,
-    assets: assets.filter((asset) => referenced.has(asset.id)) };
+    assets: assets.filter((asset) => referenced.has(asset.id)), ...(referenceAssets.length ? { referenceAssets } : {}) };
 }

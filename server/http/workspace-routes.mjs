@@ -52,7 +52,8 @@ export function workspaceMiddleware(store, { maxRequestBytes = 256 * 1024 * 1024
       const collection = path.slice("/api/workspace/".length);
       return send(200, { value: store.callLegacy(collection, body.operation, body.args) });
     } catch (error) { return send(["PROJECT_INDEX_CORRUPT", "PROJECT_INDEX_OUTDATED", "ASSET_CORRUPT", "ASSET_REFERENCE_CORRUPT", "WORKSPACE_MAINTENANCE"].includes(error.code) ? 503 :
-      ["RESOURCE_CHANGED", "DRAFT_CHANGED", "DESIGN_CHANGED", "PROJECT_INDEX_VERSION", "WORKSPACE_VERSION_CHANGED", "WORKSPACE_REFRESH_REQUIRED", "WORKSPACE_FORMAT_NEWER", "MUTATION_REUSED", "RESOURCE_REMOVED", "RESOURCE_TRASHED"].includes(error.code) ? 409 :
+      ["RESOURCE_CHANGED", "DRAFT_CHANGED", "DESIGN_CHANGED", "DESIGN_TRASHED", "DESIGN_TEMPLATE_TRASHED", "PROJECT_INDEX_VERSION",
+        "WORKSPACE_VERSION_CHANGED", "WORKSPACE_REFRESH_REQUIRED", "WORKSPACE_FORMAT_NEWER", "MUTATION_REUSED", "RESOURCE_REMOVED", "RESOURCE_TRASHED"].includes(error.code) ? 409 :
       ["ASSET_SIZE_INVALID", "WORKSPACE_SIZE_INVALID"].includes(error.code) ? 413 : 400,
       { error: error instanceof SyntaxError ? "存储请求内容无效。" : error.message, code: error.code }); }
   };

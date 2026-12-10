@@ -24,7 +24,7 @@
 
 | 内容 | 位置 |
 | --- | --- |
-| 资源、回收站、删除标记、草稿、自建模板 | `workspace/workspace.sqlite` |
+| 资源、回收站、删除标记、草稿、自建模板、iDesign 项目与回收站 | `workspace/workspace.sqlite` |
 | 同步的参考模板与版本清单 | `reference-templates/` |
 | 生成输入、候选和任务记录 | `generation/jobs` |
 | 加密连接配置 | `generation/jobs/.connection/connection.json` |

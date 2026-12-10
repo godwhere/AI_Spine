@@ -64,7 +64,8 @@ export function createBrowserServices({ storageMode, apiBase, fetcher = fetch,
   const rigEditing = { createId, images: rigImages, operations: createRigOperations({ images: rigImages, buildFiles: buildRigFiles, createId }), exportProject: exportCompiledRig };
   const previewRuntime = { ...preview, capture: preview.capture || ((bundle, options) => captureTemplatePreview(bundle, options, { createScene: preview.createScene })) };
   const connection = createLocalGenerationProvider(apiFetch);
-  const design = createDesignWorkflow({ repository: createDesignRepository(apiFetch), media: designMedia, generation: connection, downloads, createId });
+  const design = createDesignWorkflow({ repository: createDesignRepository(apiFetch), generation: connection, downloads, createId,
+    media: { ...designMedia, readTemplateReference: (reference, id) => designMedia.readTemplateReference(reference, id, fetcher) } });
   return { calibration: createCalibration({ pixels: browserPixels, readReplacement }), rigEditing, storageMode, apiBase, repositories, archive, pixels, preview: previewRuntime, createId, now, downloads,
     connection, design, rigJobs: createRigClient(apiFetch), watchWorkspace,
     resources, library,

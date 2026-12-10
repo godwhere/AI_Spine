@@ -1,4 +1,4 @@
-const reads = { projects: ["summary", "list", "get", "read"], drafts: ["list", "get"], templates: ["list", "get"], designs: ["list", "get"] };
+const reads = { projects: ["summary", "list", "get", "read"], drafts: ["list", "get"], templates: ["list", "get"], designs: ["list", "get", "library"] };
 
 // The repository is injected by bootstrap. Command classification, compatible
 // protocol dispatch and the public HTTP port have one service owner.

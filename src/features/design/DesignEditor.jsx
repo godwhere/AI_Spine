@@ -179,7 +179,8 @@ export function DesignEditor({ record, design, exitRef, onClose, onCopy, connect
       </div>}
     </div>
     {notice && <div className="design-notice design-editor-notice" role="alert"><span>{notice}</span>
-      {saveState.error?.code === "DESIGN_CHANGED" && <button className="button" disabled={acting} onClick={() => void perform(async () => onCopy(await design.copy(current.current)))}>另存副本</button>}
+      {["DESIGN_CHANGED", "DESIGN_TRASHED"].includes(saveState.error?.code) &&
+        <button className="button" disabled={acting} onClick={() => void perform(async () => onCopy(await design.copy(current.current)))}>另存副本</button>}
     </div>}
     <div className="design-workarea">
       <DesignSidebar project={project} page={page} selected={node?.id} onPage={selectPage} addPage={addPage} onSelect={setNodeId} addNode={addNode}

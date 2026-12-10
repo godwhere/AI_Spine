@@ -7,6 +7,18 @@ Confirm the applicable rights before redistributing these templates or using the
 in a published product. The independently implemented application does not copy
 the original site's business JavaScript.
 
+## iDesign 成品参考图
+
+`public/design-references/` 收录 Fei 在 Tooliva「灵感发现」公开展示的成品参考。编号与源站图集详情的图片顺序一致。图片按源站展示尺寸保存，其中两张 JPEG 以 PNG 格式内嵌。每张图与模板中的一页可编辑线框配对。创建项目时，配对和整套原图写入项目，生成时可逐页选择风格图。[Tooliva 灵感发现](https://toolivaai.com/ai-studio/#showcase-heading)
+
+| iDesign 模板 | 源图集 | 展示图片编号 |
+| --- | --- | --- |
+| RPG UI 原型 | UI原型 | 1、2、4、6 |
+| 游戏概念设计 | 游戏概念设计 | 1–6 |
+| Q版游戏 UI | Q版游戏UI | 1–4 |
+| 游戏主画面 | 游戏主画面 | 1–3 |
+| 热血武侠大厅 | 热血qq | 1–3 |
+
 ## Local catalog updates
 
 The sync script reads all pages of the public catalog. It reuses existing files

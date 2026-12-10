@@ -14,6 +14,9 @@ export function DesignGeneration({ design, project, page, images, updatePage, up
   const savedLayout = selected?.design.references.find((reference) => reference.role === "layout");
   const savedStyle = selected?.design.references.find((reference) => reference.role === "style");
   const result = selected?.images[0], style = project.assets.find((asset) => asset.id === page.styleAsset);
+  const templateReferences = project.assets.filter(({ id }) => project.referenceAssets?.includes(id));
+  const pageReference = templateReferences.find(({ id }) => id === page.templateReference);
+  const templatePreview = !selected && (pageReference || (templateReferences.includes(style) ? style : null));
   const layered = result && project.pages.find((item) => item.layerSource?.jobId === selected.id && item.layerSource.imageId === result.id);
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
@@ -56,8 +59,8 @@ export function DesignGeneration({ design, project, page, images, updatePage, up
         <figure><figcaption>{savedLayout ? "本次生成的原型" : "当前原型"}<small>{selected ? `${selected.design.width} × ${selected.design.height}` : `${page.width} × ${page.height}`}</small></figcaption>
           <div className="design-review-image">{savedLayout ? <img src={savedLayout.url} alt="生成时提交的原型" /> : <DesignSheet page={page} media={design.media} images={images} label="当前原型" />}</div>
         </figure>
-        <figure><figcaption>UI 效果图<small>{result ? `${result.width} × ${result.height}` : selected ? STATUSES[selected.status] : ""}</small></figcaption>
-          <div className="design-review-image">{result ? <img src={result.url} alt="生成的 UI 效果图" /> : <div className="design-no-result">
+        <figure><figcaption>{templatePreview ? "模板成品参考" : "UI 效果图"}<small>{templatePreview?.name || (result ? `${result.width} × ${result.height}` : selected && STATUSES[selected.status])}</small></figcaption>
+          <div className="design-review-image">{result ? <img src={result.url} alt="生成的 UI 效果图" /> : templatePreview ? <img src={templatePreview.source} alt="模板成品参考图" /> : <div className="design-no-result">
             {selected && ACTIVE.has(selected.status) ? <LoaderCircle className="design-spin" size={25} /> : <Images size={25} />}
             <p>{selected ? selected.error || STATUSES[selected.status] : "生成后在这里查看效果图"}</p>
           </div>}</div>
@@ -87,6 +90,13 @@ export function DesignGeneration({ design, project, page, images, updatePage, up
           <div><strong>风格参考图</strong><small title={style?.name}>{style?.name || "可选 · PNG / JPEG / WebP"}</small></div>
           {style && <button className="icon-button" aria-label="移除风格图" onClick={() => updatePage({ styleAsset: null })}><Trash2 size={15} /></button>}
         </div>
+        {templateReferences.length > 0 && <div className="design-reference-picker" role="group" aria-label="模板风格图">
+          <strong>模板风格图</strong>
+          <div>{templateReferences.map((asset) => <button key={asset.id} type="button" title={asset.name} aria-label={`选用 ${asset.name}`}
+            aria-pressed={style?.id === asset.id} disabled={uploading} onClick={() => updatePage({ styleAsset: asset.id })}>
+            <img src={asset.source} alt="" loading="lazy" />
+          </button>)}</div>
+        </div>}
         <label className={`button design-file-button${uploading ? " is-busy" : ""}`}><ImagePlus size={15} /><span>{style ? "替换风格图" : "导入风格图"}</span>
           <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="风格参考图" disabled={uploading} onChange={(event) => {
             const file = event.target.files[0]; event.target.value = ""; if (file) upload(file);
