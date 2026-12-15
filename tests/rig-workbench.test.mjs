@@ -1,3 +1,4 @@
+import { idleBindingWarning } from "../shared/domain/idle-binding.mjs";
 import * as rigViews from "../src/application/rig-view.js";
 import { createCalibrationSession } from "../src/application/part-calibration.js";
 import { createRigOperations, basicMotionSlots } from "../src/application/rig-operations.js";
@@ -46,7 +47,7 @@ function workbench({ initialDocument, initialManualAdjustment = false, initialPa
   const client = { list: async () => history.map(({ result, ...item }) => item), get: get || (async (id) => history.find((item) => item.id === id)), image,
     retry: async (id, options) => { retries.push({ id, options }); return retry ? retry(id, options) : { id: "retry-job", parentJobId: id, kind: "parts", projectId: initialDocument.id, status: "queued", provider: { id: "codex-native", label: "Codex 账号" } }; },
     start: async (request) => { submissions.push(request); return { id: "new-job", projectId: request.projectId, kind: request.kind, status: "queued", provider: { id: "codex-native", label: "Codex 账号规划" } }; } };
-  const values = { ...rigViews, basicMotionSlots, createRigCommands, createRigSession, ...authoring, ...rigClient, ...rigImages, ...rigRegistration, ...motionStudyClient, ...motionStudyCore, ...rigPreviewTime, ...rigPartAdjustment, ...production, ...rigProduction, useState: state, useEffect: effect, useMemo: memo, useRef: ref,
+  const values = { idleBindingWarning, ...rigViews, basicMotionSlots, createRigCommands, createRigSession, ...authoring, ...rigClient, ...rigImages, ...rigRegistration, ...motionStudyClient, ...motionStudyCore, ...rigPreviewTime, ...rigPartAdjustment, ...production, ...rigProduction, useState: state, useEffect: effect, useMemo: memo, useRef: ref,
     createRigPartCalibration: createCalibration, bakeRigPartCalibration: bakeCalibration,
     readRigImage: readImage,
     readRigPartCandidate: readPartImage,

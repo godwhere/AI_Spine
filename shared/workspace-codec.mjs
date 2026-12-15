@@ -16,7 +16,10 @@ export function encodeWorkspace(value) {
 }
 export function decodeWorkspace(value) {
   if (value && typeof value === "object" && Object.hasOwn(value, tag)) {
-    if (!["ArrayBuffer", "Uint8Array"].includes(value[tag]) || typeof value.data !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.data))
+    // Check alignment separately. Repeating a group per quartet can exhaust
+    // the RegExp stack on large baked animations.
+    if (!["ArrayBuffer", "Uint8Array"].includes(value[tag]) || typeof value.data !== "string" ||
+        value.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value.data))
       throw new Error("本机工程的二进制数据无效。");
     const bytes = decodeBase64(value.data);
     return value[tag] === "ArrayBuffer" ? bytes.buffer : bytes;

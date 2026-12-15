@@ -3,6 +3,10 @@
 .production-intro { display:flex; align-items:center; justify-content:space-between; gap:20px; max-width:1200px; margin:0 auto 18px; }
 .production-intro h2 { margin:0 0 5px; font-size:20px; color:#303348; }
 .production-intro p { margin:0; color:#74798b; }
+.production-idle { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 18px; max-width:1200px; margin:0 auto 18px; padding:13px 18px; background:#f5f2ff; border-left:3px solid #8463d7; border-radius:0 9px 9px 0; }
+.production-idle h3 { margin:0; font-size:15px; color:#473978; }
+.production-idle p { margin:2px 0 0; color:#585371; }
+.production-idle button { color:#5538a5; border-color:#c9bcef; }
 .production-columns { display:grid; grid-template-columns:minmax(0,1fr) 310px; align-items:start; gap:18px; max-width:1200px; margin:auto; }
 .production-card { border:1px solid #e2dfeb; border-radius:10px; padding:20px; background:white; margin-bottom:18px; min-width:0; }
 .production-card h3 { margin:0 0 12px; font-size:15px; }

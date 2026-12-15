@@ -41,6 +41,14 @@ export async function createSpineScene(bundle, canvas) {
     });
     renderer = new SceneRenderer(canvas, context, true);
     renderer.skeletonRenderer.pmaAdditiveBatching = false;
+    // The bones toggle should expose joint motion even on rigs with dense, overlapping meshes.
+    const debug = renderer.skeletonDebugRenderer;
+    Object.assign(debug, {
+      drawRegionAttachments: false, drawBoundingBoxes: false, drawMeshHull: false,
+      drawMeshTriangles: false, drawPaths: false, drawClipping: false, drawSkeletonXY: false,
+    });
+    debug.boneLineColor.set(.06, .73, .78, 1);
+    debug.boneOriginColor.set(.5, .22, .88, 1);
     atlas = new TextureAtlas(
       bundle.atlasPaths.map((p) => decodeText(bundle.files[p])).join("\n\n"),
     );
@@ -155,7 +163,10 @@ export async function createSpineScene(bundle, canvas) {
         context.gl.clear(context.gl.COLOR_BUFFER_BIT);
         renderer.begin();
         renderer.drawSkeleton(skeleton);
-        if (bones) renderer.drawSkeletonDebug(skeleton);
+        if (bones) {
+          debug.scale = 1 / scale;
+          renderer.drawSkeletonDebug(skeleton);
+        }
         renderer.end();
         shapes = [];
         let checksum = 0;

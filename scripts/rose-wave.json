@@ -1,0 +1,31 @@
+{
+  "motion": "wave",
+  "fps": 60,
+  "turns": [[1.4, -1], [1.8, 1], [2.2, -0.921], [2.6, 0.79], [3, -0.715]],
+  "spread": [0.335, 1.103],
+  "gather": [3.135, 4.037],
+  "delays": { "thumb": -0.065, "index": -0.038, "middle": 0.008, "ring": 0.047, "little": 0.09 },
+  "bones": {
+    "elbow": "rightForearm",
+    "wrist": "rightHand",
+    "palm": "middleSkinPos1",
+    "thumb": "thumbSkinPos5",
+    "index": "indexSkinPos5",
+    "middle": "middleSkinPos5",
+    "ring": "ringSkinPos5",
+    "little": "littleSkinPos5"
+  },
+  "thumbSide": "left",
+  "restPose": {
+    "idle": "idle",
+    "wrist": [699, 712],
+    "elbow": [614, 511],
+    "points": { "thumbSkinPos5": [702, 800], "indexSkinPos3": [720, 800], "indexSkinPos5": [704, 824] },
+    "tolerancePx": 7
+  },
+  "sleeves": ["slot_liftedUpper", "slot_liftedCuff"],
+  "handMeshes": ["slot_palmSkin", "slot_thumbSkin", "slot_indexSkin", "slot_middleSkin", "slot_ringSkin", "slot_littleSkin"],
+  "marginFrames": 8,
+  "maxProgressDelta": 0.02,
+  "maxSeamGap": 0.001
+}

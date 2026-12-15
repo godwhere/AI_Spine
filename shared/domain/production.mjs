@@ -42,6 +42,37 @@ export function createProductionPlan(document = {}) {
     boards: motions.map((m, index) => ({ id: `${m.id.slice(0, 80)}-target-${index}`, motionId: m.id, time: m.id === "idle" ? 0 : m.id === "attack" ? Math.round(m.duration * .4 * 1000) / 1000 : m.duration,
       label: m.id === "idle" ? "待机基准" : m.id === "attack" ? "攻击释放姿势" : "动作终态", prompt: m.script, reuseBase: m.id === "idle" })), reviews: {}, delivery: {} };
 }
+// Only offer a different starting plan before there is any motion or review to lose.
+export function canStartHomeIdle(doc) {
+  const p = doc.production;
+  if (!p || doc.joints.length || doc.parts.length || doc.motions.length || Object.keys(p.reviews || {}).length || Object.keys(p.delivery || {}).length) return false;
+  if (p.boards.some((board) => board.image || board.request)) return false;
+  const initial = createProductionPlan();
+  return JSON.stringify(p.motions) === JSON.stringify(initial.motions) && JSON.stringify(p.boards) === JSON.stringify(initial.boards);
+}
+
+export function createHomeIdlePlan(doc) {
+  if (!canStartHomeIdle(doc)) throw new Error("首页待机仅用于新计划，请保留已有分镜、动作和审阅。");
+  const plan = createProductionPlan();
+  const defaults = {
+    style: "保留原立绘的正常头身比、面部比例、发型与衣料质感。沿用原画风和配色。",
+    camera: "正面自然站立，镜头和画布固定。以设定图为基准，脚底、头顶和两侧轮廓预留呼吸余量。",
+    equipment: "沿用原图已有的持物和手势，保持接触。空手角色不添加道具。",
+    rules: "首页常驻。锁定根节点和支撑脚，不推拉镜头、不跳跃、不切换情绪。动作避开头像、资源栏、主按钮和导航区。",
+    parts: "先按原画坐标核对分区与前后层次。可见轮廓只归一个部件，向遮挡面内侧补绘，检查重叠边、白边和漏底。若露腿，后裙、左右腿（含各自靴口）、前裙分层。腿按髋膝踝绑定，膝旁局部混合，禁止裙摆权重带动腿。胸腔 torso 与腿链分开，头 head、发梢 hairTip、袖摆 sleeve、裙摆 hem、吊饰 pendant 按实际服装独立绑定。成对衣发可加 left 或 right 前缀。眼组 eyes 使用同层的 eyesOpen、eyesHalf、eyesClosed 互斥附件，默认睁眼。保留原始闭嘴线。开口参考单独存档，只用于交互。",
+    delivery: "先交付透明背景的首页 idle 循环。先核对静止合成和面部近景，再显示骨骼检查转头、膝边、靴口和脚底，按首页实际显示尺寸检查连续三轮、短屏与长屏。点击演出、战斗动作和特效单独制作。"
+  };
+  for (const [key, value] of Object.entries(plan.brief)) plan.brief[key] = doc.production.brief[key]?.trim() ? doc.production.brief[key] : defaults[key] ?? value;
+  const idle = { id: "idle", name: "首页待机", duration: 9.6, loop: true,
+    script: "从自然站姿开始。两次轻缓呼吸，胸肩微升再回落，头部稍后跟随。发尾、耳坠、袖口与衣摆依次跟随，留出安静停顿。",
+    expression: "保持原有闭唇神态，目光安定。两次错开节拍的自然短眨眼，经过半闭眼，不换嘴型。",
+    contacts: "根节点不位移，双脚全程接地，手和持物关系不变。仅用胸肩局部运动表现呼吸。",
+    ending: "让所有延迟部件平滑跨过循环边界，末帧与首帧的姿势、眼部附件和运动方向一致。" };
+  plan.motions = [idle];
+  plan.boards = [{ ...plan.boards[0], label: "首页站姿基准", prompt: "正面自然站姿，睁眼闭唇。确认角色比例、肩线、脚底和首页留白。", reuseBase: true }];
+  return plan;
+}
+
 export function hasAuthoredProduction(document) {
   const p = document.production;
   if (!p) return false;

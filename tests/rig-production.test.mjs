@@ -23,7 +23,7 @@ import { imageDataBytes } from "../shared/codec/image-data.mjs";
 import { rigSourceFingerprint } from "../shared/domain/generation.mjs";
 import { RigJobs } from "../server/jobs/rig-service.mjs";
 import { analyze } from "../server/jobs/handlers/rig-planning.mjs";
-import { productionFixture, productionArtwork } from "./support/production-fixture.mjs";
+import { productionFixture, productionArtwork, homeIdleFixture } from "./support/production-fixture.mjs";
 import { pixelEnv } from "./helpers.mjs";
 
 const boardFor = (doc, motion) => doc.production.boards.find((b) => b.motionId === motion);
@@ -230,6 +230,20 @@ test("motion planning uses the selected action's reviewed image and immutable co
   assert.deepEqual(applied.document.motions.find((m) => m.id === "idle"), doc.motions.find((m) => m.id === "idle"));
   assert.deepEqual(applied.document.motions.find((m) => m.id === "death"), doc.motions.find((m) => m.id === "death"));
   assert.equal(applied.document.motions.find((m) => m.id === "attack").provenance.referenceFrames[0].frameId, boardFor(doc, "attack").id);
+});
+
+test("a reviewed idle-only draft round-trips both packages with one looping clip and no combat dependencies", async () => {
+  const operations = createRigOperations({ buildFiles: (doc) => buildRigFiles(doc, pixelEnv) });
+  const draft = operations.homeIdleDraft(homeIdleFixture());
+  assert.throws(() => assertProductionGate(draft, "export"), /预览并确认/);
+  const doc = confirmProduction(draft, "motion", "idle", productionChecks.motion, "2026-10-21T00:00:00.000Z");
+  const { bundle: raw } = await operations.preview(doc);
+  assert.deepEqual(raw.animations, ["idle"]);
+  assert.ok(Math.abs(raw.durations.idle - 9.6) < 1e-5 && doc.motions[0].loop);
+  const bundle = productionExportBundle(doc, raw);
+  let checked = verifyProductionPackage(doc, raw, exportPackage(bundle), "runtime", "home-runtime.zip");
+  checked = verifyProductionPackage(checked, raw, exportPackage(bundle, {}, { editable: true }), "project", "home-project.zip");
+  await operations.validateForSave(checked);
 });
 
 test("real runtime and editable ZIPs retain plans, native reference PNGs and stale-safe delivery receipts", async () => {

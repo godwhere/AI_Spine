@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { productionBriefFields, productionChecks, productionFingerprint, productionReviewCurrent, productionStageIssues, productionBoardImage } from "../../../shared/domain/production.mjs";
+import { canStartHomeIdle, createHomeIdlePlan, productionBriefFields, productionChecks, productionFingerprint, productionReviewCurrent, productionStageIssues, productionBoardImage } from "../../../shared/domain/production.mjs";
 
 export function ProductionReview({ document, stage, id, disabled, onConfirm, onRevoke }) {
   const fingerprint = productionFingerprint(document, stage, id), approved = productionReviewCurrent(document, stage, id);
@@ -55,6 +55,10 @@ export function RigProductionPanel({ document, view, disabled, jobs, job, client
     <div className="production-intro"><div><h2>{view === "plan" ? "先确定制作计划" : "确认造型与动作画面"}</h2><p>{view === "plan" ? "把角色、动作、固定规则和交付要求写清楚。计划确认后才能开始生成。" : "逐张确认实际画面。姿势图用于指导后续连续骨骼动画，不直接作为整图动画交付。"}</p></div>
       <div className="button-row"><button className="button" disabled={disabled} onClick={onUploadSource}>{document.sourceImage ? "更换身份参考 / 设定图" : "导入身份参考"}</button>{document.sourceImage && ((!document.joints.length && !document.parts.length) || (document.appearanceReference?.width === document.width && document.appearanceReference?.height === document.height)) && <button className="button" disabled={disabled} onClick={onClearCheckerboard}>预览清除棋盘背景</button>}</div></div>
     {running && <div className="production-running" role="status">当前任务正在进行，已有图片和候选保留。<button className="button danger" onClick={onCancel}>取消当前生成</button></div>}
+    {view === "plan" && canStartHomeIdle(document) && <section className="production-idle" aria-label="首页待机预设">
+      <div><h3>首页待机</h3><p>沿用原画比例，只制作一段 9.6 秒的循环。保留已填要求，按 Forge 流程检查分层与遮挡，分开腿链和裙摆，安排呼吸、眨眼和衣发随动。</p></div>
+      <button className="button" disabled={disabled} onClick={() => onUpdate(createHomeIdlePlan(document), true)}>使用首页待机计划</button>
+    </section>}
     {view === "plan" ? <div className="production-columns"><div>
       <section className="production-card"><h3>角色与固定约束</h3><fieldset disabled={disabled}>{productionBriefFields.map(([key, label, hint]) => <label className="rig-field" key={key}>{label}<textarea aria-label={`制作计划：${label}`} rows={3} maxLength={1200} value={p.brief[key] || ""} placeholder={hint} onChange={(e) => patch({ brief: { ...p.brief, [key]: e.target.value } })} /></label>)}</fieldset></section>
       <section className="production-card"><h3>动作脚本与范围</h3><p className="rig-hint">这里定义要做什么。修改计划不会自动覆盖已经制作的骨架动作。</p><fieldset disabled={disabled}>{p.motions.map((m) => <article className="production-motion" key={m.id}>

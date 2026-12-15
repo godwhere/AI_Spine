@@ -3,6 +3,7 @@ import { assertRigJobMatches, assertRigAppearanceMatches, assertRigPartJobMatche
 import { rigReadiness } from "../../shared/domain/rig.mjs";
 import { isMotionStudyPlaybackActive } from "../../shared/domain/motion-study.mjs";
 import { createHumanoidDraft } from "../../engine/rig/create-draft.js";
+import { homeIdleMotion } from "../../engine/rig/home-idle.js";
 import { parseBundle } from "../../engine/archive/bundle.js";
 import { parseSkeleton } from "../../engine/spine/parse.js";
 import { inspectRigMotion } from "../../engine/rig/inspect.js";
@@ -21,6 +22,10 @@ export function createRigOperations({ images, buildFiles, createId, inspectMotio
   const emptyDocument = () => ({ version: 1, id: `rig-${createId()}`, name: "新角色", width: 1024, height: 1024, joints: [], parts: [], motions: [], origin: "manual" });
   const operations = {
     emptyDocument,
+    homeIdleDraft(current) {
+      assertProductionGate(current, "motion");
+      return replaceRigMotion(current, homeIdleMotion(current));
+    },
     async sourceDraft(current, file) {
       const image = await images.readRigReference(file);
       return { document: { ...emptyDocument(), name: current.name === "新角色" ? file.name.replace(/\.[^.]+$/, "") : current.name,

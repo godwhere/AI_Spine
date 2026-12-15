@@ -1,6 +1,6 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { validateRigDocument } from "../../shared/rig-schema.mjs";
-import { createProductionPlan, productionBriefFields, productionChecks } from "../../shared/domain/production.mjs";
+import { createProductionPlan, createHomeIdlePlan, plannedMotionSlots, productionBriefFields, productionChecks } from "../../shared/domain/production.mjs";
 import { confirmProduction } from "../../src/application/rig-production.js";
 
 // Deliberately synthetic geometry: never a visual acceptance of character art.
@@ -8,6 +8,17 @@ export function productionArtwork(color = "#8b62d8", offset = 0) {
   const canvas = createCanvas(64, 64), context = canvas.getContext("2d");
   context.fillStyle = color; context.fillRect(17 + offset, 12, 25, 40);
   return canvas.toDataURL("image/png");
+}
+export function homeIdleFixture() {
+  const input = productionFixture({ reviewed: false });
+  const production = createHomeIdlePlan({ joints: [], parts: [], motions: [], production: createProductionPlan() });
+  production.brief.identity = "隔离测试用几何图形";
+  const doc = { ...input, name: "Home idle fixture", production, motions: plannedMotionSlots({ production }),
+    joints: [input.joints[0], { id: "torso", parent: "root", x: 32, y: 26 }],
+    parts: [{ ...input.parts[0], bone: "torso" }] };
+  return ["brief", "appearance", "board", "structure", "assembly", "binding"].reduce((current, stage) =>
+    confirmProduction(current, stage, stage === "board" ? production.boards[0].id : undefined,
+      productionChecks[stage], "2026-10-21T00:00:00.000Z"), validateRigDocument(doc));
 }
 export function productionFixture({ reviewed = true } = {}) {
   const image = productionArtwork(), production = createProductionPlan();

@@ -22,6 +22,15 @@ async function fixture(t) {
   return { root, store };
 }
 
+test("workspace transport accepts a large baked skeleton and rejects malformed base64", () => {
+  const bytes = new Uint8Array(5 * 1024 * 1024).fill(123);
+  const record = { files: { "rig.json": bytes } };
+  assert.deepEqual(decodeWorkspace(encodeWorkspace(record)), record);
+  for (const data of ["AA", "AAA", "A===", "=AAA", "AA=A", "AA?A", "AAA\n"]) {
+    assert.throws(() => decodeWorkspace({ $ispineBinary: "Uint8Array", data }), /二进制数据无效/);
+  }
+});
+
 test("binary source art and calibration persist across separate store connections and restart", async (t) => {
   const { root, store } = await fixture(t), second = createWorkspaceStore(root); t.after(() => second.close());
   const saved = store.call("projects", "save", [project()]);

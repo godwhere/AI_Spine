@@ -1,0 +1,3 @@
+interface:
+  display_name: "iSpine 人体运动"
+  short_description: "为 iSpine 角色设计骨骼联动、手型、接触与衣物随动，复查投影和导出姿势"

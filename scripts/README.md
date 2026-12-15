@@ -15,6 +15,7 @@
 | 脚本 | 入口与用途 |
 | --- | --- |
 | [check-architecture.mjs](check-architecture.mjs) | 模块依赖、平台边界与循环检查；`pnpm test:architecture` 包含完整断言 |
+| [check-hand-wave.mjs](check-hand-wave.mjs) | [挥手导出检查](../docs/hand-wave.md)复查肘缝、掌指网格、掌向和换向。按[绯色参数](rose-wave.json)中的可选 `restPose` 对照原画、挥手首尾和待机手型 |
 | [architecture-baseline.mjs](architecture-baseline.mjs) | `pnpm baseline:architecture`；采集架构与受保护文件基线 |
 | [measure-engine.mjs](measure-engine.mjs) | 核对计算引擎的解析、校准与导出样本 |
 | [measure-workspace.mjs](measure-workspace.mjs)、[measure-workspace-v2.mjs](measure-workspace-v2.mjs) | `pnpm test:performance`；工作区读取、保存及素材传输测量 |

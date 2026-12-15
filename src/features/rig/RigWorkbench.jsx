@@ -1,4 +1,5 @@
 import { rigGeometryView, rigMeshView, rigPoseView, rigVisiblePartsView, rigRegistrationView, rigParentCandidates } from "../../application/rig-view.js";
+import { idleBindingWarning } from "../../../shared/domain/idle-binding.mjs";
 import { basicMotionSlots } from "../../application/rig-operations.js";
 import { createRigCommands } from "../../application/rig-commands.js";
 import { prepareRigMagicEffects, removeRigMagicEffects } from "../../application/rig-effects.js";
@@ -82,6 +83,7 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
   }, [session]);
   const documentRef = session.documentRef, callbacks = useRef({}); callbacks.current = { onDraftChange, onSave, onClose };
   const previewPort = useRef(null);
+  const [previewBones, setPreviewBones] = useState(false);
   const [step, setStep] = useState(initialManualAdjustment ? "binding" : !initialDocument || initialDocument.production ? "plan" : "structure"), [canvasMode, setCanvasMode] = useState("overlay");
   const [manualAdjustment, setManualAdjustment] = useState(initialManualAdjustment);
   const [jointId, setJointId] = useState(initialDocument?.joints?.[0]?.id || ""), [partId, setPartId] = useState(initialPartId || initialDocument?.parts?.[0]?.id || "");
@@ -401,7 +403,7 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
     if (previewDocument === current) setPreviewDocument(documentRef.current);
     if (report) setTestReport(report);
   };
-  const updateProduction = (production) => commitProductionMetadata((current) => ({ ...current, production }), false);
+  const updateProduction = (production, checkpoint = false) => commitProductionMetadata((current) => ({ ...current, production }), checkpoint);
   const confirmProductionStage = (stage, id, checks) => perform("确认制作阶段", async () => {
     commitProductionMetadata(confirmProduction(documentRef.current, stage, id, checks, new Date().toISOString())); setNotice("已记录当前内容的审阅；后续变更会重新检查相关阶段。");
   });
@@ -552,6 +554,17 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
     setTestReport(null); setNotice(`已删除「${name}」动作，可撤销恢复。`);
   };
   const inspectMotion = () => perform("检查动作", async () => { if (!motion) throw new Error("请先选择动作。"); const current = documentRef.current, result = await operations.inspectMotion(current, motion.id); await buildPreview(current); if (alive.current) { setTestReport(result); setStep("preview"); setCanvasMode("preview"); } });
+  const applyHomeIdle = () => perform("制作首页待机", async () => {
+    const current = documentRef.current;
+    if (motion?.id !== "idle") return;
+    const next = operations.homeIdleDraft(current);
+    const result = await operations.preview(next);
+    if (!alive.current || documentRef.current !== current) return;
+    commit(next); setPoseIndex(0); setPreview(result.bundle); setPreviewDocument(documentRef.current);
+    setCanvasMode("preview"); clock.seek(0); clock.set({ playing: true }); setPlaying(true); setPosition(0);
+    const first = next.motions.find((m) => m.id === "idle").poses[0];
+    setNotice(`已生成可撤销的本地待机初稿。${first.attachments ? "已加入眨眼。" : "保留默认眼神。"}请连续看三轮，检查接缝、脚底和首页留白。`);
+  });
   const applyMagicEffects = (values) => perform("制作魔法特效", async () => {
     const snapshot = documentRef.current, id = motion?.id;
     const next = await prepareRigMagicEffects(snapshot, id, values, images.createRigMagicEffectFrames);
@@ -597,6 +610,8 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
   const changeStep = (id) => { setStep(id); if (["plan", "targets"].includes(id)) { clock.set({ playing: false }); setPlaying(false); } if (id !== "binding") setManualAdjustment(false); if (id !== "binding") setRegistrationOpen(false); if (id !== "preview") setCanvasMode("overlay"); if (id === "preview" && document.joints.length) void showPreview(); };
   const vertex = mesh?.weights[Math.min(vertexIndex, mesh.weights.length - 1)] || [];
   const parentCandidates = rigParentCandidates(document, joint);
+  const bindingWarning = useMemo(() => ["binding", "motion", "preview"].includes(step) && document.motions.some((m) => m.id === "idle")
+    ? idleBindingWarning(document) : "", [document.joints, document.parts, document.motions, step]);
   const updateWeights = (id, value) => { try { commands.setVertexWeight(part.id, vertexIndex, id, value); } catch (failure) { setError(failure.message); } };
   const toggleInfluence = (id, checked) => { try { commands.setInfluence(part.id, id, checked); } catch (failure) { setError(failure.message); } };
   const addPose = () => { try {
@@ -652,11 +667,16 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
 
       <section className="rig-stage">
         <div className="rig-stage-toolbar"><strong>{registrationOpen ? "原图网格与部件坐标对齐" : manualAdjustment ? "手动调整 · 基准姿势" : canvasMode === "preview" ? "骨架动画预览" : step === "binding" ? "绑定与网格叠图" : step === "motion" ? "动作姿态叠图" : "立绘与关节叠图"}</strong><div className="button-row"><button className={`button${manualAdjustment ? " accent" : ""}`} aria-pressed={manualAdjustment} disabled={locked || !document.parts.length} onClick={() => manualAdjustment ? setManualAdjustment(false) : enterManualAdjustment()}><Move size={15} />手动调整</button><button className="button" disabled={locked || !document.sourceImage || !document.parts.length} onClick={() => registrationOpen ? setRegistrationOpen(false) : openRegistration()}><ScanLine size={15} />{registrationOpen ? "关闭坐标对比" : "原图坐标对齐"}</button><button className={`button subtle${canvasMode === "overlay" ? " active" : ""}`} onClick={() => setCanvasMode("overlay")}><ScanLine size={15} />叠图</button><button className="button" disabled={locked || !document.joints.length} onClick={() => void showPreview()}><Eye size={15} />{previewDocument === document ? "动画预览" : "更新动画预览"}</button></div></div>
+        {canvasMode === "preview" && preview && <div className="rig-overlay-options">
+          <button className={`button subtle${previewBones ? " active" : ""}`} aria-pressed={previewBones} onClick={() => setPreviewBones((shown) => !shown)}><Bone size={15} />显示骨骼</button>
+          {previewBones && <span>随播放与拖动时间轴更新 · 检查髋、膝和脚踝</span>}
+        </div>}
         {canvasMode === "overlay" && !registrationOpen && <div className="rig-overlay-options"><label><input type="checkbox" checked={showImage} onChange={(event) => setShowImage(event.target.checked)} />显示原立绘</label><label><input type="checkbox" checked={showParts} onChange={(event) => setShowParts(event.target.checked)} />显示部件矩形</label><label><input type="checkbox" checked={partGrid} onChange={(event) => setPartGrid(event.target.checked)} />部件网格标注</label>{mesh && <span>蓝 → 黄：所选骨骼权重由低到高</span>}{Object.keys(attachmentPreview).length > 0 && step !== "motion" && <><span>临时附件预览 · 未修改默认</span><button className="button subtle" onClick={() => setAttachmentPreview({})}>恢复默认表情</button></>}</div>}
         {registrationOpen && <RigRegistrationToolbar registrationView={registrationView} setRegistrationView={setRegistrationView} activeRegistrationCandidate={activeRegistrationCandidate} part={part} setRegistrationFocus={setRegistrationFocus} registrationFocus={registrationFocus} registrationOnlySelected={registrationOnlySelected} setRegistrationOnlySelected={setRegistrationOnlySelected} registrationGrid={registrationGrid} setRegistrationGrid={setRegistrationGrid} registrationOpacity={registrationOpacity} setRegistrationOpacity={setRegistrationOpacity} />}
         <div className="rig-stage-canvas" data-rig-preview>{canvasMode === "preview" && preview
-          ? <SpineViewer bundle={preview} clock={runtimeClock} animation={preview.animations.includes(motion?.id) ? motion.id : preview.animations[0]} loop={Boolean(motion?.loop)} skin={preview.skins[0]} label="新骨架动作预览" previewPort={previewPort} />
+          ? <SpineViewer bones={previewBones} bundle={preview} clock={runtimeClock} animation={preview.animations.includes(motion?.id) ? motion.id : preview.animations[0]} loop={Boolean(motion?.loop)} skin={preview.skins[0]} label="新骨架动作预览" previewPort={previewPort} />
           : <RigCanvas document={registrationOpen && activeRegistrationCandidate ? activeRegistrationCandidate.document : registrationOpen ? document : overlayDocument} selectedJoint={joint?.id} selectedPart={part?.id} selectedVertex={vertexIndex} mesh={manualAdjustment ? null : mesh} partAnnotation={partGrid && !registrationOpen && !manualAdjustment ? { motionName: motion?.name, time: resolvedTime } : null} pose={registrationOpen ? null : displayedPose} visiblePartIds={setupVisiblePartIds} registration={registrationOpen ? { mode: registrationView, grid: registrationGrid, opacity: registrationOpacity, focus: registrationFocus, onlySelected: registrationOnlySelected, polygons: registrationPolygons, assembly: activeRegistrationCandidate?.previewDataURL || registrationAssembly, owners: activeRegistrationCandidate?.ownerDataURL, alphaPart: part, alphaBounds: registrationAlpha } : null} selectedPolygonVertex={registrationVertex} onSelectPolygonVertex={setRegistrationVertex} onBeginPolygonMove={rememberContour} onMovePolygonVertex={moveContourVertex} showParts={showParts} showImage={showImage} disabled={locked} editingTool={manualAdjustment ? "parts" : "joints"} onBeginPartMove={beginPartMove} onMovePart={(id, x, y) => adjustPart(id, x, y, false)} onEndPartMove={() => session.finishGesture()} onCancelPartMove={cancelPartMove} onSelectJoint={setJointId} onSelectPart={selectEditablePart} onSelectVertex={setVertexIndex} onBeginMove={remember} onMoveJoint={(id, x, y) => patchJoint(id, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }, false)} />}</div>
+        {bindingWarning && <p role="status" className="rig-preview-warning">{bindingWarning}</p>}
         {canvasMode === "preview" && previewDocument !== document && <p className="rig-preview-warning">骨架或动作已修改，请更新预览后再检查。</p>}
         {!readiness.ready && <p className="rig-preview-warning">原图裁片与占位仅供校对 · 还有 {readiness.pending.length} 个部件待补绘</p>}
         <div className="rig-playback"><button className="rig-play-button" aria-label={playing ? "暂停骨架动画" : "播放骨架动画"} disabled={!motion} onClick={toggleAnimation}>{playing ? <Pause size={18} /> : <Play size={18} />}</button><select aria-label="骨架预览动作" value={motion?.id || ""} disabled={!document.motions.length} onChange={(event) => selectMotion(event.target.value)}>{document.motions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><input type="range" aria-label="骨架动画时间" min="0" max={duration} step="0.01" value={resolvedTime} disabled={!motion} onChange={(event) => seekAnimation(activeMotionStudy ? rigTimelineInputTime(Number(event.target.value)) : Number(event.target.value))} /><span>{resolvedTime.toFixed(2)} / {duration.toFixed(2)}s</span></div>
@@ -674,7 +694,7 @@ export function RigWorkbench({ CalibrationEditor, calibration: calibrationTools,
           {(step === "parts" || step === "binding") && !part && <p className="rig-hint">先在结构步骤识别或创建骨架部件。</p>}
           {["parts", "binding", "motion"].includes(step) && document.parts.length > 0 && <details className="part-appearance-details"><summary>部件出现时间与网格位置</summary><PartAppearancePanel document={document} partId={part?.id} onSelectPart={setPartId} disabled={locked} onSeek={locatePartAppearance} /></details>}
 
-          {step === "motion" && motion && <RigMotionPanel locked={locked} motion={motion} removeMotion={removeMotion} document={document} setMotionStudyOpen={setMotionStudyOpen} activeMotionStudy={activeMotionStudy} patchMotion={patchMotion} plannerStatus={plannerStatus} startJob={startJob} poseIndex={poseIndex} selectPose={selectPose} addPose={addPose} setPoseIndex={setPoseIndex} seekAnimation={seekAnimation} pose={pose} setError={setError} patchPose={patchPose} joint={joint} setJointId={setJointId} attachmentGroups={attachmentGroups.filter((group) => !group.parts.every((part) => part.role === "effect"))} attachmentGroupLabels={attachmentGroupLabels} changePoseAttachment={changePoseAttachment} applyMagicEffects={applyMagicEffects} removeMagicEffects={removeMagicEffects} applyContinuousLimb={applyContinuousLimb} />}
+          {step === "motion" && motion && <RigMotionPanel applyHomeIdle={applyHomeIdle} locked={locked} motion={motion} removeMotion={removeMotion} document={document} setMotionStudyOpen={setMotionStudyOpen} activeMotionStudy={activeMotionStudy} patchMotion={patchMotion} plannerStatus={plannerStatus} startJob={startJob} poseIndex={poseIndex} selectPose={selectPose} addPose={addPose} setPoseIndex={setPoseIndex} seekAnimation={seekAnimation} pose={pose} setError={setError} patchPose={patchPose} joint={joint} setJointId={setJointId} attachmentGroups={attachmentGroups.filter((group) => !group.parts.every((part) => part.role === "effect"))} attachmentGroupLabels={attachmentGroupLabels} changePoseAttachment={changePoseAttachment} applyMagicEffects={applyMagicEffects} removeMagicEffects={removeMagicEffects} applyContinuousLimb={applyContinuousLimb} />}
           {step === "motion" && !motion && <RigMotionStart document={document} commit={commit} basicMotionSlots={basicMotionSlots} setMotionId={setMotionId} />}
 
           {(step === "motion" || step === "preview") && <RigValidationPanel activeMotionStudy={activeMotionStudy} motion={motion} inspectMotion={inspectMotion} testReport={testReport} document={document} />}

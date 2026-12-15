@@ -133,9 +133,13 @@ test("scene rendering holds non-loop end poses and final attachments while defau
   const imports = [...source.matchAll(/^import\s*\{([^}]+)\}\s*from[^;]+;/gm)].flatMap((match) => match[1].split(",").map((name) => name.trim()).filter(Boolean));
   // Only the GPU and image decoding boundary is replaced. The scene below uses
   // the production render function and the official skeleton/animation state.
+  const debug = { boneLineColor: new spine.Color(), boneOriginColor: new spine.Color() };
+  let boneDraws = 0;
   const bindings = { ...spine, decodeText, parseSkeleton, attachmentVertices, measureAnimation, measurePreviewBounds, pickPart,
     ManagedWebGLRenderingContext: class { gl = { isContextLost: () => false, viewport() {}, clearColor() {}, clear() {} }; dispose() {} },
-    SceneRenderer: class { skeletonRenderer = {}; camera = { setViewport() {}, position: { set() {} }, update() {} }; begin() {} drawSkeleton() {} end() {} dispose() {} },
+    SceneRenderer: class { skeletonRenderer = {}; skeletonDebugRenderer = debug;
+      drawSkeletonDebug() { boneDraws++; }
+      camera = { setViewport() {}, position: { set() {} }, update() {} }; begin() {} drawSkeleton() {} end() {} dispose() {} },
     GLTexture: class { constructor(context, image) { this.image = image; } setFilters() {} setWraps() {} getImage() { return this.image; } dispose() {} },
   };
   class Image { width = 24; height = 24; set src(value) { queueMicrotask(() => this.onload()); } }
@@ -165,6 +169,11 @@ test("scene rendering holds non-loop end poses and final attachments while defau
     render(duration, false); assert.equal(canvas.dataset.poseChecksum, end, "changing loop updates the existing track");
     render(duration);
     assert.equal(canvas.dataset.poseChecksum, start, "existing callers still repeat by default");
+    assert.equal(boneDraws, 0);
+    scene.render({ animation: "death", skin: "default", time: 0, zoom: 1.4, pan: { x: 17, y: -9 }, bones: true });
+    assert.equal(boneDraws, 1);
+    assert.ok(debug.scale > 0);
+    for (const field of ["drawMeshTriangles", "drawMeshHull", "drawRegionAttachments", "drawBoundingBoxes", "drawPaths", "drawClipping"]) assert.equal(debug[field], false);
     assert.deepEqual([canvas.dataset.viewScale, canvas.dataset.viewCenter], camera, "time/loop changes preserve the shared frame and manual zoom/pan");
   } finally { scene.dispose(); }
 });
