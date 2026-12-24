@@ -21,6 +21,36 @@ JSON 骨架保持 `.json`；二进制骨架使用 `.skel.bytes`；Atlas 使用 `
 
 官方流程：[spine-unity 资源导入](https://esotericsoftware.com/spine-unity-assets)。
 
+## Echo 的首页与详情立绘
+
+Echo 的格蕾丝使用两份 **Spine 运行时资源包** 和游戏内的 UGUI 播放器。iSpine 保留可编辑骨架，游戏构建时只需要烘焙后的图集、材质和动作数据。上面的 Unity ZIP 是给安装了 spine-unity 的项目用的。以下路径均相对 Echo 游戏仓库。
+
+### 烘焙与更新
+
+1. 先按[待机与点击动作的衔接](idle-transition.md)核对实包和肩线分工。格蕾丝取 `002-grace-idle-v1-aligned` 的 `idle` 和 `002-grace-goggles-v6` 的 `adjust`。旧 V1 留作垂手对照。重导时一起检查脸、肩峰、腋下、衣领和镜框的拆件，按实际像素确认版本。
+2. 在游戏根目录运行 `node Tools/bake_grace_portrait.mjs /path/to/AI_Spine`。脚本需要 `pngjs` 和 iSpine 已安装的依赖。它会写入 `Assets/EchoGenesis/Content/Art/Characters/002_Grace/Portraits/Live/`。更新同名资源保留 `.meta` 和 Prefab 引用。此脚本针对格蕾丝的单页、方形画布和静态图集区域。换角色先适配输入、画布和图集限制。
+3. 拆件按尺寸和解码像素去重，再映射 UV。两段共用 `Grace.png`。每套网格保存一次拓扑与 UV，按 60 Hz 采样最终蒙皮顶点、显隐、透明度、附件和绘制顺序。包含结束点的 `PhaseV1.bytes` 有 577 帧，`AdjustV6.bytes` 有 265 帧。检查 Y 轴、图集边距和越界，避免外伸手指被截断。采样频率和设备实际帧率分别记录。
+
+### 页面与点击
+
+- 在源 Prefab 的原立绘节点下绑定 `LivePortrait`，保留父级缩放、裁切和页面转场。切换时关闭旧图，处理未完成的异步加载。不要在运行时重复创建角色或改生成后的页面副本。
+- `HomePanel → CharacterPortrait → Grace` 固定展示 002，队长变化只影响队伍相关数据。首页绑定待机、单次动作和 `Silhouette.bytes`。点击时从当前待机相位收回起手，用非缩放时间推进。刷新资料不重新起播，离页停动作，再进恢复待机。
+- `CharacterDetailPanel → hero-figure → Grace` 仅在查看 002 时显示，绑定同一份待机和图集，关闭点击和交互资源。切到其他角色恢复原有加载流程。展示哪个角色、用哪段动画、接受哪些输入分别由页面决定。
+- `Assets/EchoGenesis/Presentation/LivePortrait.cs` 先检查 UI 遮罩，再用当前可见三角形反算点击点的 UV，查询图集的 256 × 256 透明度占用表。忽略加色光效，透明区留给下层按钮。占用表是近似值，细发丝、腋下空隙和按钮边缘要在目标尺寸点测。
+- `Assets/EchoGenesis/Content/UI/LivePortrait.shader` 接收直通透明度图集，在输出时预乘，单独处理镜片加色。核对模板遮罩、矩形裁切、整页淡入淡出和首帧。曾遇到编辑器第一次显示遮罩材质时闪青色，现有着色器使用 `editor_sync_compilation`。保留冷启动第一帧和预热后的截图作对照。
+
+### 在实际页面复查
+
+在匹配游戏工程版本的 Unity 竖屏 GameView 中，从待机中段点到动作结束，录像覆盖起手和回落前后。以 1170 × 2532 为例，检查全身、脚底和跨语言的姓名排版。把切入与回落各自前后几帧按同一机位拼排，对齐肩峰、袖章斜带和领口，再放大眼睛、腕指检查。对照游戏仓库的 `Docs/UI_PANEL_AUTHORING.md` 和以下 PlayMode 用例，另外手测不同相位、连点、离页与冷启动。
+
+| 用例 | 复查内容 |
+| --- | --- |
+| `GraceRespondsOnceOnHomeThenResumesIdle` | 点人物只播一次，回到待机，透明区和相邻按钮可用 |
+| `HomeViewShowsGraceRealStoryProgressAndBilingualTextWithoutWrites`、`TeamEditorFiltersCancelConfirmAndRestart` | 换队长后首页仍是格蕾丝，中英文显示与真实账户数据一致 |
+| `CharacterPortraitStageKeepsAuthoredLayoutAndNavigationInBothLanguagesWithoutWrites` | 详情切换角色，确认裁切、位置、只播待机和旧立绘释放 |
+
+格蕾丝这条路径在 Unity Editor 的 GameView 验证过。移动端材质、帧耗、显存、安装包与触控体验仍需目标设备验收。
+
 ## 需要 `.spine` 源工程时
 
 iSpine 的可编辑 ZIP 是本软件的工程备份。需要调整骨骼、权重或动画关键帧时，在匹配版本的官方 Spine 编辑器执行：
@@ -36,4 +66,4 @@ iSpine 的可编辑 ZIP 是本软件的工程备份。需要调整骨骼、权�
 
 ## 当前验证范围
 
-悟空的 Unity ZIP 已实际下载，在独立的工作台窗口重新导入，并再次导出；两次 ZIP 逐字节一致，保留 49 个区域、7 个动作和 2 个皮肤。二进制、嵌套多页面、旋转、PMA、命名冲突及 worker 导出有自动检查。Unity 编辑器内的导入和场景播放尚未实机验收。
+悟空的 Unity ZIP 已实际下载，在独立的工作台窗口重新导入，并再次导出；两次 ZIP 逐字节一致，保留 49 个区域、7 个动作和 2 个皮肤。二进制、嵌套多页面、旋转、PMA、命名冲突及 worker 导出有自动检查。悟空这条 spine-unity 导入及场景播放路径仍待 Unity 编辑器验收。

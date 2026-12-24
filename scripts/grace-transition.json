@@ -1,0 +1,19 @@
+{
+  "idle": "idle",
+  "action": "adjust",
+  "fps": 60,
+  "idleFrames": 576,
+  "actionFrames": 264,
+  "designHeight": 1254,
+  "tolerance": 0.005,
+  "retainedTolerance": 0.05,
+  "shared": [
+    "slot_pony", "slot_coatBack", "slot_restArm", "slot_leftLeg", "slot_rightLeg",
+    "slot_armpit", "slot_body", "slot_gusset", "slot_column", "slot_glassPulse",
+    "slot_restGlove", "slot_deltoid", "slot_flap", "slot_neckline", "slot_face",
+    "group_eyes", "slot_gogglesRig", "slot_glassReflection"
+  ],
+  "retained": ["slot_sleeve", "slot_glove"],
+  "anchors": ["rightUpperArm", "rightForearm", "rightHand"],
+  "sourceFades": { "deltoid": [281, 287], "sleeve": [284, 248] }
+}

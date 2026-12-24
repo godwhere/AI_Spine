@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PanelGuideButton } from "./DesignPanelGuide.jsx";
 import { ArrowLeft, Check, Download, Eye, EyeOff, File, Image as ImageIcon, Layers, LoaderCircle, Minus, MousePointer2, PanelTop, Plus, Redo2, Save, Shapes, Sparkles, Type, Undo2 } from "lucide-react";
 import { DESIGN_ASSET_TOTAL, DESIGN_MAX_NODES, DESIGN_MAX_PAGES, fitDesignRect } from "../../../shared/domain/design.mjs";
 import { DESIGN_COMPONENTS, newDesignNode, newDesignPage, withDesignAssets } from "../../application/design-project.js";
@@ -172,6 +173,8 @@ export function DesignEditor({ record, design, exitRef, onClose, onCopy, connect
       <div className="design-modes" role="group" aria-label="设计流程">
         <button aria-pressed={editing} onClick={() => setMode("prototype")}><Layers size={16} /> {page.layerSource ? "分层编辑" : "原型编辑"}</button>
         <button aria-pressed={!editing} onClick={() => setMode("generation")}><Sparkles size={16} /> 效果图生成</button>
+        <PanelGuideButton design={design} project={project} page={page} disabled={acting || uploading}
+          onApply={(prompt) => { patchPage({ prompt }); setMode("generation"); }} />
       </div>
       {editing && <div className="design-edit-actions">
         <button className="icon-button" title="撤销" aria-label="撤销" disabled={!session.canUndo} onClick={session.undo}><Undo2 size={17} /></button>

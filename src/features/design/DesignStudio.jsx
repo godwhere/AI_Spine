@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PanelGuideButton } from "./DesignPanelGuide.jsx";
 import { ArrowLeft, ArrowUpRight, FileUp, FolderOpen, LayoutTemplate, LoaderCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { DESIGN_TEMPLATES, newDesignPage } from "../../application/design-project.js";
 import { DesignEditor } from "./DesignEditor.jsx";
@@ -88,6 +89,7 @@ export default function DesignStudio({ design, exitRef, connectionStatus, openCo
       <div className="design-hub-content">
         <header className="design-hub-heading"><div><h1>iDesign</h1><p>搭建游戏界面原型，用布局和风格参考生成 UI 效果图。</p></div>
           <div className="design-hub-actions">
+            {!showTrash && <PanelGuideButton design={design} onCreate={setProject} disabled={busy} />}
             <button className="button" ref={trashNavigation} disabled={busy} onClick={() => {
               setShowTrash(!showTrash); setNotice(""); void load();
             }}>

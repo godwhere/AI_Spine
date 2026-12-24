@@ -1,0 +1,24 @@
+{
+  "motion": "adjust",
+  "fps": 60,
+  "substeps": 4,
+  "designHeight": 1254,
+  "frames": { "touch": 63, "push": 75, "top": 147, "release": 190, "down": 238, "end": 264 },
+  "bones": {
+    "shoulder": "rightUpperArm", "elbow": "rightForearm", "wrist": "rightHand", "cuff": "bracer",
+    "index": "rightIndex", "indexTip": "indexTip", "middle": "rightMiddle", "middleTip": "middleTip",
+    "thumbTip": "thumbTip", "target": "rim"
+  },
+  "bend": 1,
+  "upper": 138.654,
+  "forearm": 180.646,
+  "tiltByFrame": [[0, 0], [26, 33], [75, 7], [147, 7], [218, 33], [264, 0]],
+  "rest": { "wrist": [482, 569], "thumbTip": [492, 656], "indexTip": [494, 673], "middleTip": [488, 683] },
+  "tolerance": 0.25,
+  "downRadius": 12,
+  "minFingerSpacing": 9,
+  "maxFingerAngle": 1,
+  "minRise": 6,
+  "maxPushSpeed": 16,
+  "maxProjectionSpeed": 240
+}
